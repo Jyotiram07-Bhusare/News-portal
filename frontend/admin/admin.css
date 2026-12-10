@@ -2991,6 +2991,9 @@ body.dark-theme .uploader-preview-wrap.is-empty {
 }
 
 .tag-suggestion {
+  max-width: 100%;
+  overflow-wrap: anywhere;                /* (a long tag breaks inside its own line) */
+  text-align: left;
   padding: 3px 11px;
   background: transparent;
   border: 1px dashed var(--border-color);
@@ -3014,6 +3017,8 @@ body.dark-theme .uploader-preview-wrap.is-empty {
 }
 
 .article-tag-list span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: 1px 8px;
   background: var(--border-subtle);
   border-radius: var(--radius-full);

@@ -1870,7 +1870,7 @@ function routeFromQuery(search) {
   const unknown = { type: "home", unknown: true };
   if (q.has("post")) return /^\d+$/.test(q.get("post")) ? { type: "post", id: parseInt(q.get("post"), 10) } : unknown;
   if (q.has("issue")) return /^\d+$/.test(q.get("issue")) ? { type: "issue", no: parseInt(q.get("issue"), 10) } : unknown;
-  if (q.has("tag")) { const tag = q.get("tag").trim(); return tag && tag.length <= 80 ? { type: "tag", tag } : unknown; }
+  if (q.has("tag")) { const tag = q.get("tag").trim(); return tag && tag.length <= 1000 ? { type: "tag", tag } : unknown; }
   if (q.has("cat")) {
     const cat = q.get("cat");
     return cat === "weekly" ? { type: "weekly" } : /^(rajkiy|samajik|blogs|review)$/.test(cat) ? { type: "cat", cat } : unknown;

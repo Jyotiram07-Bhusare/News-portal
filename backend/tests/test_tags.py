@@ -26,8 +26,21 @@ def test_tags_are_cleaned():
     assert sanitize.tags(None) == "" and sanitize.tags("") == "" and sanitize.tags("#, ,") == ""
 
 
-@pytest.mark.parametrize("bad", ["x" * 41, ",".join(f"t{i}" for i in range(16))])
-def test_too_long_or_too_many_tags_are_refused(client, admin, db, bad):
+def test_many_tags_pasted_together():
+    wanted = "LokmangalCollege, SoilHealth, AgriculturalOutreach"
+    assert sanitize.tags("#LokmangalCollege #SoilHealth #AgriculturalOutreach") == wanted
+    assert sanitize.tags("#LokmangalCollege#SoilHealth#AgriculturalOutreach") == wanted
+    assert sanitize.tags("#LokmangalCollege\r\n#SoilHealth\n\t#AgriculturalOutreach\n") == wanted
+    assert sanitize.tags("LokmangalCollege | SoilHealth • AgriculturalOutreach.") == wanted
+    assert sanitize.tags("\u200b#भाजप #सोलापूर दक्षिण #विधानसभा निवडणूक।") == "भाजप, सोलापूर दक्षिण, विधानसभा निवडणूक"
+    assert sanitize.tags("S.G.M.A., डॉ. आंबेडकर, Make in India") == "S.G.M.A., डॉ. आंबेडकर, Make in India"       # (dots inside stay)
+    assert sanitize.tags(" ".join(f"#t{i}" for i in range(30))).count(",") == 29
+    long = "लोकमंगलसर्वधर्मीयसामुदायिकविवाहसोहळा" * 5
+    assert sanitize.tags(f"#{long} #दोन") == f"{long}, दोन" and sanitize.tags("x" * 1000) == "x" * 1000          # (no limit for one tag)
+
+
+@pytest.mark.parametrize("bad", ["x" * 1001, ",".join(f"t{i}" for i in range(31)), ",".join(f"{i:02d}" + "y" * 38 for i in range(30))])
+def test_more_tags_than_a_story_has_room_for_are_refused(client, admin, db, bad):
     with pytest.raises(sanitize.ValidationError):
         sanitize.tags(bad)
     assert client.post("/api/articles", headers=admin, json={**BASE, "tags": bad}).status_code == 400

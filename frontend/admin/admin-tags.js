@@ -1,36 +1,42 @@
 /*
  * LOKMANGAL ADMIN - the tags (topics) of a news / blog.
  *
- * A box of chips: write a tag and press Enter (or a comma); × removes one, a click on a tag puts it back into the box to change it, and below it are
- * the tags already used in other stories (a click adds one). The hidden input #form-article-tags keeps "tag one, tag two": admin.js reads and sets
- * its .value like any other field. The limits are the same as in the backend (sanitize.py).
+ * A box of chips: write a tag and press Enter (or a comma), or PASTE many at once - "#a #b #c", one per line, or with commas: each becomes a tag.
+ * × removes one, a click on a tag puts it back into the box to change it, and below it are the tags already used in other stories (a click adds one).
+ * The hidden input #form-article-tags keeps "tag one, tag two": admin.js reads and sets its .value like any other field. The limits and the way a
+ * text is split into tags are the same as in the backend (sanitize.py).
  */
 (function () {
   'use strict';
 
   const BOXES = [['form-article-tags', 'tags'], ['form-article-tags-en', 'tags_en']];
-  const MAX_TAGS = 15;
-  const TAG_LENGTH = 40;
+  const MAX_TAGS = 30;
+  const ALL_LENGTH = 1000;                                             // all tags of a story together (the size of the database column)
   const SUGGESTED = 12;
 
-  // "भाजप, #सोलापूर " -> ['भाजप', 'सोलापूर']
-  const split = (text) => String(text == null ? '' : text).split(',')
-    .map((t) => t.replace(/\s+/g, ' ').trim().replace(/^#+/, '').trim()).filter(Boolean);
+  // where one tag ends and the next begins: a #, a comma, ; | • a tab or a new line
+  const BREAKS = /[#＃,;|•\t\r\n]+/;
+
+  // "#भाजप #सोलापूर दक्षिण" / "भाजप, सोलापूर दक्षिण." -> ['भाजप', 'सोलापूर दक्षिण']
+  const split = (text) => String(text == null ? '' : text)
+    .replace(/[\u200b\ufeff]/g, '')                                      // (invisible marks that come along with copied text)
+    .replace(/^\s*(टॅग|hashtags?|tags?)\s*[:：]/i, '')                    // (the word before a copied list)
+    .split(BREAKS)
+    .map((t) => t.replace(/\s+/g, ' ').trim().replace(/^([^.।]+)[.।]+$/, '$1').trim())      // (a copied list often ends with a full stop)
+    .filter(Boolean);
   const key = (t) => t.normalize('NFC').toLowerCase();                 // (upper / lower case is the same tag)
   const unique = (tags) => tags.filter((t, i) => tags.findIndex((x) => key(x) === key(t)) === i);
 
-  // Adds the tags of `text`; a tag that is too long (or one too many) stays in the entry box to be put right.
+  // Adds the tags of `text` (a tag can be of any length); what a story has no room for is not added, and the message says why.
   function add(box, text) {
-    const left = [];
     let why = '';
     split(text).forEach((tag) => {
       if (box.tags.some((t) => key(t) === key(tag))) return;
-      if (tag.length > TAG_LENGTH) why = 'एक टॅग जास्तीत जास्त ४० अक्षरांचा.';
-      else if (box.tags.length >= MAX_TAGS) why = 'एका बातमीला जास्तीत जास्त १५ टॅग.';
-      else { box.tags.push(tag); return; }
-      left.push(tag);
+      if (box.tags.length >= MAX_TAGS) why = 'एका बातमीला जास्तीत जास्त ३० टॅग. बाकीचे घेतले नाहीत.';
+      else if ([...box.tags, tag].join(', ').length > ALL_LENGTH) why = 'सर्व टॅग मिळून १००० अक्षरांपेक्षा जास्त होतात. बाकीचे घेतले नाहीत.';
+      else box.tags.push(tag);
     });
-    box.entry.value = left.join(', ');
+    box.entry.value = '';
     if (why) showToast(why, 'error');
     draw(box);
   }
@@ -102,7 +108,7 @@
     entry.id = `${input.id}-input`;                                    // (the field's <label for="...-input">)
     entry.className = 'tag-entry';
     entry.autocomplete = 'off';
-    entry.maxLength = 300;
+    entry.maxLength = 2000;                                            // (room for a whole copied list)
     entry.setAttribute('enterkeyhint', 'done');
     entry.placeholder = input.dataset.placeholder || '';
     const suggest = wrap.appendChild(document.createElement('div'));
@@ -141,7 +147,19 @@
       if ((e.key === 'Enter' || e.key === ',') && !e.isComposing) { e.preventDefault(); add(box, entry.value); }     // (Enter must not save the form)
       else if (e.key === 'Backspace' && !entry.value && box.tags.length) { box.tags.pop(); draw(box); }
     });
-    entry.addEventListener('input', () => { if (entry.value.includes(',')) add(box, entry.value); else drawSuggestions(box); });    // (a pasted list)
+    // many tags copied together (from a post, a list ...) become tags at once; a single word is pasted as usual, to be finished by hand
+    entry.addEventListener('paste', (e) => {
+      const text = e.clipboardData ? e.clipboardData.getData('text') : '';
+      if (!BREAKS.test(text)) return;
+      e.preventDefault();
+      add(box, entry.value.slice(0, entry.selectionStart) + text + entry.value.slice(entry.selectionEnd));
+    });
+    entry.addEventListener('input', (e) => {
+      // (a list that arrives without a "paste": the clipboard button of a phone's keyboard, text dragged in)
+      const chunk = e.data || (/^insertFrom/.test(e.inputType || '') ? entry.value : '');
+      if (entry.value.includes(',') || (!e.isComposing && chunk.length > 1 && BREAKS.test(chunk))) add(box, entry.value);
+      else drawSuggestions(box);
+    });
     entry.addEventListener('blur', () => { if (entry.value.trim()) add(box, entry.value); });
     draw(box);
     boxes.push(box);

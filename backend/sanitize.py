@@ -88,27 +88,29 @@ def inline(value: Any, max_len: int = 10_000, label: str = "Text") -> str:
 
 
 # ---- tags ----
-MAX_TAGS, TAG_LENGTH = 15, 40
+MAX_TAGS, TAGS_LENGTH = 30, 1000          # (one tag may be of any length, all of a story's tags together have the size of the column)
+_TAG_BREAKS = re.compile(r"[#\uff03,;|\u2022\t\r\n]+")         # where one tag ends and the next begins (as in admin/admin-tags.js)
 
 
 def tags(value: Any, label: str = "A tag") -> str:
-    """The tags of a story: a list, or one text with commas between them -> 'tag one, tag two'. No '#', no markup, no doubles (upper / lower case
-    counts as the same), at most MAX_TAGS of TAG_LENGTH characters."""
+    """The tags of a story: a list, or one text - with commas, new lines or a '#' before each ("#a #b") -> 'a, b'. No '#', no markup, no doubles
+    (upper / lower case counts as the same), at most MAX_TAGS, TAGS_LENGTH characters together."""
     parts = value if isinstance(value, (list, tuple)) else [value]
     found, seen = [], set()
     for part in parts:
-        for piece in ("" if part is None else str(part)).split(","):
-            tag = " ".join(plain(piece, 2_000, label).split()).lstrip("#").strip()
+        for piece in _TAG_BREAKS.split(plain(part, 10_000, label).replace("\u200b", "").replace("\ufeff", "")):
+            tag = re.sub(r"^([^.\u0964]+)[.\u0964]+$", r"\1", " ".join(piece.split())).strip()          # (a copied list often ends with a full stop)
             key = unicodedata.normalize("NFC", tag).casefold()
             if not tag or key in seen:
                 continue
-            if len(tag) > TAG_LENGTH:
-                raise ValidationError(f"A tag is too long (at most {TAG_LENGTH} characters).")
             seen.add(key)
             found.append(tag)
     if len(found) > MAX_TAGS:
         raise ValidationError(f"At most {MAX_TAGS} tags for one story.")
-    return ", ".join(found)
+    joined = ", ".join(found)
+    if len(joined) > TAGS_LENGTH:
+        raise ValidationError(f"The tags together are too long (at most {TAGS_LENGTH} characters).")
+    return joined
 
 
 # ---- addresses ----
