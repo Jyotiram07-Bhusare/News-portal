@@ -9,15 +9,16 @@
  * formatAssetUrl, getToken, signedOut), admin-videos.js (videoSize, VIDEO_MONTHS_MR, VIDEO_DEV_DIGITS, VIDEO_EXTENSIONS, readVideoLink, probeVideo,
  * YOUTUBE_RE) and admin-ads.js (prepareAdImage: a big photo is drawn smaller in the browser before it is uploaded) - this file is loaded after them.
  *  - Texts are saved with the Save button: the album's own, the items' changed texts, and the new items (uploaded one by one with a progress bar;
- *    new photos are put into the album 20 at a time, and a photo that fails because of the network is sent again). An album holds up to 100 items.
+ *    new photos are put into the album 40 at a time, and a photo that fails because of the network is sent again). An album holds up to 400 items.
  *  - Deleting an item, moving it and choosing the cover happen at once (they are asked for by their own buttons).
  *  - An uploaded picture is named gallery-photo_<time>_<code>.jpg: only such pictures (and uploaded video files nobody else uses) are ever deleted
  *    again by the backend.
  */
 
 const GALLERY_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
-const GALLERY_MAX_PHOTOS = 100;                 // the most an album holds (the saved ones + the ones chosen in the form); the backend takes as many in one request
-const GALLERY_BATCH = 20;                       // new photos go up one by one but are put into the album 20 at a time: one request, one redraw, one search-engine ping for 20
+const GALLERY_MAX_PHOTOS = 400;                 // the most an album holds (the saved ones + the ones chosen in the form); the backend refuses more
+const GALLERY_BATCH = 40;                       // new photos go up one by one but are put into the album 40 at a time: one request, one redraw, one search-engine ping for 40
+const GALLERY_DRAW_EVERY = 50;                  // while a pile of photos is made ready the list is drawn again after every 50 (drawing 400 rows takes a moment)
 const GALLERY_RETRIES = 2;                      // a photo that did not go up because the network broke or the server was busy is sent again this many times
 
 // the working state of the open form
@@ -332,11 +333,17 @@ albumEl('album-photos').addEventListener('click', async (e) => {
   }
 });
 
-// one request about the open album; the answer's album replaces what the form shows
-async function albumCall(path, method, body) {
+// one request about the open album: what the backend says is handed back
+async function albumRequest(path, method, body) {
   const res = await apiFetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
   if (!data.success) throw new Error(data.error || 'त्रुटी आली.');
+  return data;
+}
+
+// the same, and the answer's album replaces what the form shows
+async function albumCall(path, method, body) {
+  const data = await albumRequest(path, method, body);
   if (data.album) adoptAlbum(data.album);
   return data;
 }
@@ -357,9 +364,10 @@ async function addAlbumFiles(files) {
   const wanted = files.length;
   albumForm.preparing = true;
   let skipped = 0;
+  let limited = false;
   try {
     for (const [at, file] of files.entries()) {
-      if (albumFull()) { showToast(`एका अल्बममध्ये जास्तीत जास्त ${GALLERY_MAX_PHOTOS} फोटो. बाकीचे घेतले नाहीत.`, 'error'); break; }
+      if (albumFull()) { limited = true; break; }
       const ext = (file.name.split('.').pop() || '').toLowerCase();
       if (!GALLERY_EXTENSIONS.includes(ext) && !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { skipped++; continue; }
       if (wanted > 5) setAlbumProgress(`फोटो तयार होत आहेत... ${at + 1} / ${wanted}`, at, wanted, `${at + 1} / ${wanted}`);     // (a big pile takes a while: say how far it is)
@@ -370,7 +378,7 @@ async function addAlbumFiles(files) {
         key: 'n' + (++albumForm.counter), kind: 'photo', blob: prepared.blob, ext: prepared.ext, url: URL.createObjectURL(prepared.blob),
         name: file.name, caption: '', caption_en: ''
       });
-      if (albumForm.pending.length % 10 === 0 && !albumEl('album-photos').contains(document.activeElement)) renderAlbumPhotos();     // (the list grows while the rest is made ready)
+      if (albumForm.pending.length % GALLERY_DRAW_EVERY === 0 && !albumEl('album-photos').contains(document.activeElement)) renderAlbumPhotos();     // (the list grows while the rest is made ready)
     }
   } finally {
     if (run === albumForm.run) {
@@ -379,8 +387,10 @@ async function addAlbumFiles(files) {
     }
   }
   if (run !== albumForm.run) return;
-  if (skipped) showToast(`${skipped} फाईल फोटो म्हणून उघडता आली नाही (PNG, JPG, WebP किंवा GIF हवी).`, 'error');
   renderAlbumPhotos();
+  // (said after the list is drawn: drawing it in the English Admin would drop the English words of a message that was put up before it)
+  if (limited) showToast(`एका अल्बममध्ये जास्तीत जास्त ${GALLERY_MAX_PHOTOS} फोटो. बाकीचे घेतले नाहीत.`, 'error');
+  if (skipped) showToast(`${skipped} फाईल फोटो म्हणून उघडता आली नाही (PNG, JPG, WebP किंवा GIF हवी).`, 'error');
 }
 
 // ---- choosing videos: a link, or a file of the computer ----------------------------------------------------------------------------
@@ -409,25 +419,27 @@ async function handleAlbumVideoFilesChosen(input) {
 async function addAlbumVideoFiles(files) {
   if (albumForm.saving || albumForm.kind !== 'video') return;
   let skipped = 0;
+  const notes = [];                                      // (said after the list is drawn: see addAlbumFiles)
   for (const file of files) {
-    if (albumFull()) { showToast(`एका अल्बममध्ये जास्तीत जास्त ${GALLERY_MAX_PHOTOS} व्हिडिओ. बाकीचे घेतले नाहीत.`, 'error'); break; }
+    if (albumFull()) { notes.push(`एका अल्बममध्ये जास्तीत जास्त ${GALLERY_MAX_PHOTOS} व्हिडिओ. बाकीचे घेतले नाहीत.`); break; }
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     if (!VIDEO_EXTENSIONS.includes(ext)) { skipped++; continue; }
     if (file.size > appState.maxVideoMb * 1048576) {
-      showToast(`${file.name}: फाईल खूप मोठी आहे (${videoSize(file.size)}). कमाल मर्यादा ${appState.maxVideoMb} MB आहे.`, 'error');
+      notes.push(`${file.name}: फाईल खूप मोठी आहे (${videoSize(file.size)}). कमाल मर्यादा ${appState.maxVideoMb} MB आहे.`);
       continue;
     }
     const local = URL.createObjectURL(file);
     const info = await probeVideo(local);                // (its length and one picture, which becomes the video's picture)
     URL.revokeObjectURL(local);
-    if (info && info.ok === false) showToast(`${file.name}: हा व्हिडिओ या ब्राउझरमध्ये चालत नाही — तो अपलोड होईल, पण तपासून पाहा.`, 'error');
+    if (info && info.ok === false) notes.push(`${file.name}: हा व्हिडिओ या ब्राउझरमध्ये चालत नाही — तो अपलोड होईल, पण तपासून पाहा.`);
     const poster = info && info.poster ? info.poster : null;
     albumForm.pending.push({
       key: 'n' + (++albumForm.counter), kind: 'video', link: '', file, poster, url: poster ? URL.createObjectURL(poster) : '', name: file.name, caption: '', caption_en: ''
     });
   }
-  if (skipped) showToast(`${skipped} फाईल व्हिडिओ नाही (MP4, WebM, MOV, M4V किंवा OGV हवी).`, 'error');
+  if (skipped) notes.push(`${skipped} फाईल व्हिडिओ नाही (MP4, WebM, MOV, M4V किंवा OGV हवी).`);
   renderAlbumPhotos();
+  notes.forEach((text) => showToast(text, 'error'));
 }
 
 (function initAlbumDrop() {
@@ -562,16 +574,17 @@ async function saveAlbumPhotos(albumId, batch, done, total, run) {
     }
   }
   if (rows.length) {
+    let data;
     try {
-      await albumCall(`/api/albums/${albumId}/photos`, 'POST', { photos: rows });
+      data = await albumRequest(`/api/albums/${albumId}/photos`, 'POST', { photos: rows });
     } catch (err) {
       await discardAlbumUploads(uploads);                // (uploaded, but not added to the album)
       throw err;
     }
     if (run === albumForm.run) {                         // they are in the album now: out of the form's list of new photos
       albumForm.pending.splice(0, rows.length).forEach((p) => { if (p.url && p.url.startsWith('blob:')) URL.revokeObjectURL(p.url); });
-      renderAlbumPhotos();
     }
+    if (data.album) adoptAlbum(data.album);              // (the list is drawn once: the saved photos and the new ones that wait)
   }
   if (stopped) throw stopped;
   return rows.length;
@@ -618,7 +631,7 @@ async function handleAlbumFormSubmit(e) {
       if ((p.caption || '') === p._orig.caption && (p.caption_en || '') === p._orig.caption_en) continue;
       await albumCall(`/api/albums/${albumForm.id}/photos/${p.id}`, 'PUT', { caption: p.caption || '', caption_en: p.caption_en || '' });
     }
-    // 3. the new items: a video one by one, photos 20 at a time (each photo goes up on its own, the 20 are put into the album with one request)
+    // 3. the new items: a video one by one, photos 40 at a time (each photo goes up on its own, the 40 are put into the album with one request)
     const albumId = albumForm.id;
     const total = albumForm.pending.length;
     const photos = albumForm.kind === 'photo';

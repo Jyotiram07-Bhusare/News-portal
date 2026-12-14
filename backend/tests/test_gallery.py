@@ -114,6 +114,32 @@ def test_an_album_takes_a_hundred_photos_at_once_or_in_batches(client, admin, db
     assert same["cover"] == one(1)["image"]                                                                # (the first photo until another is chosen)
 
 
+def test_an_album_holds_four_hundred_photos_and_no_more(client, admin, db):
+    one = lambda n: {"image": PHOTO.replace("abc", f"q{n:03d}"), "caption": f"फोटो {n}"}                 # noqa: E731
+    # the Admin Panel sends them 40 at a time: 10 requests fill an album, the order is kept
+    album = client.post("/api/albums", headers=admin, json={"title": "चारशे फोटो"}).get_json()["album"]
+    url = f"/api/albums/{album['id']}/photos"
+    for start in range(0, 400, 40):
+        batch = client.post(url, headers=admin, json={"photos": [one(n) for n in range(start + 1, start + 41)]})
+        assert batch.status_code == 201 and batch.get_json()["album"]["photos_count"] == start + 40
+    full = db.get_album(album["id"])
+    assert full["photos_count"] == 400 and [p["sort_order"] for p in full["photos"]] == list(range(1, 401))
+    assert [p["caption"] for p in full["photos"]] == [f"फोटो {n}" for n in range(1, 401)]
+    # a 401st is refused, and nothing changes
+    more = client.post(url, headers=admin, json=one(401))
+    assert more.status_code == 400 and "400" in more.get_json()["error"]
+    assert db.get_album(album["id"])["photos_count"] == 400
+    # a request that would go past the limit puts in nothing at all (not even the photos that would still fit)
+    nearly = client.post("/api/albums", headers=admin, json={"title": "जवळजवळ भरलेला"}).get_json()["album"]
+    near = f"/api/albums/{nearly['id']}/photos"
+    for start, size in ((0, 100), (100, 100), (200, 100), (300, 90)):
+        assert client.post(near, headers=admin, json={"photos": [one(n) for n in range(start + 1, start + size + 1)]}).status_code == 201
+    over = client.post(near, headers=admin, json={"photos": [one(n) for n in range(391, 402)]})          # 11 more: 401 in all
+    assert over.status_code == 400 and db.get_album(nearly["id"])["photos_count"] == 390
+    assert client.post(near, headers=admin, json={"photos": [one(n) for n in range(391, 401)]}).status_code == 201
+    assert db.get_album(nearly["id"])["photos_count"] == 400
+
+
 def test_a_photo_is_changed_moved_made_the_cover_and_deleted(client, admin, db):
     album = client.post("/api/albums", headers=admin, json={"title": "अल्बम"}).get_json()["album"]
     client.post(f"/api/albums/{album['id']}/photos", headers=admin, json={"photos": [{"image": PHOTO.replace("abc", n), "caption": n} for n in ("one", "two", "three")]})

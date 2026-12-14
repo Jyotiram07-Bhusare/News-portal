@@ -682,7 +682,8 @@ def discard_uploaded_ad_image():
 # -------------------------------------------------------------
 # REST API: Gallery (an album per event, with photos; a photo comes from POST /upload/image, its row from POST /albums/<id>/photos)
 # -------------------------------------------------------------
-GALLERY_PHOTOS_AT_ONCE = 100                                    # (an album holds up to 100; the Admin Panel sends them 20 at a time)
+GALLERY_PHOTOS_AT_ONCE = 100                                    # (one request puts up to 100 in; the Admin Panel sends them 40 at a time)
+GALLERY_ALBUM_MAX = 400                                         # (an album holds up to 400 photos / videos: a request that would go past that is refused whole)
 
 
 @api.get("/albums")
@@ -754,6 +755,8 @@ def add_album_photos(album_id):
     album = database.get_album(album_id)
     if not album:
         return fail("Album not found", 404)
+    if album["photos_count"] + len(items) > GALLERY_ALBUM_MAX:
+        return fail(f"An album holds up to {GALLERY_ALBUM_MAX} {'videos' if album['kind'] == 'video' else 'photos'}", 400)
     try:
         clean = [sanitize.photo(item if isinstance(item, dict) else {}, creating=True, kind=album["kind"]) for item in items]
     except sanitize.ValidationError as e:
