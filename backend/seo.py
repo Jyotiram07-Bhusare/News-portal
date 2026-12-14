@@ -13,6 +13,7 @@ card for every story, and a crawler that does not run JavaScript would find no s
                              link preview and a crawler see the story; the page then starts the website, which opens the same story.
     /api/page/<kind>         the same for a section's address (/blog, /rajkiy ...): the section's own name and description in the preview, not Home's.
     /api/page/video/<words>  the same for one video (/video/<words>): its title, description and picture; the website then plays it.
+    /api/page/gallery/<words> the same for one gallery album (/gallery/<words>): its name, caption and cover picture, and its photos for crawlers.
     /api/sitemap.xml .txt    every address, made fresh from the database (the website's /sitemap.xml passes it on: deploy.yml)
     /api/news-sitemap.xml    Google News: the news of the last 48 hours
     /api/og-image/<id>.jpg   the photo of a news / blog as a small JPEG (1200 px, under 300 KB) for the preview card (WhatsApp skips photos of several MB)
@@ -76,11 +77,21 @@ SECTION_PAGES = {   # key -> {language: (name, description)} of a section's own 
         "mr": ("लोकमंगल साप्ताहिक आवृत्ती - PDF ई-पेपर", "लोकमंगल साप्ताहिकाचे सर्व अंक ऑनलाइन वाचा आणि PDF म्हणून मोफत डाउनलोड करा."),
         "en": ("Lokmangal Weekly Edition - PDF E-Paper", "Read every issue of the Lokmangal weekly online and download it free as a PDF."),
     },
+    "gallery": {
+        "mr": ("फोटो गॅलरी", "लोकमंगल फाउंडेशनच्या कार्यक्रमांचे फोटो - प्रत्येक कार्यक्रमाचा स्वतंत्र अल्बम."),
+        "en": ("Photo Gallery", "Photos of the Lokmangal Foundation's events - one album for every event."),
+    },
+    "videos": {
+        "mr": ("व्हिडिओ गॅलरी", "लोकमंगल फाउंडेशनच्या कार्यक्रमांचे व उपक्रमांचे व्हिडिओ."),
+        "en": ("Video Gallery", "Videos of the Lokmangal Foundation's events and initiatives."),
+    },
 }
-SECTION_PATH = {"rajkiy": "rajkiy", "samajik": "samajik", "blogs": "blog", "review": "review", "weekly": "weekly"}    # the first word of a pretty address
+SECTION_PATH = {"rajkiy": "rajkiy", "samajik": "samajik", "blogs": "blog", "review": "review", "weekly": "weekly",
+                "gallery": "gallery", "videos": "video"}                                                                  # the first word of a pretty address
 SECTION_OF_PATH = {path: key for key, path in SECTION_PATH.items()}
 PAGE_KINDS = {"blog": "blogs", "rajkiy": "rajkiy", "samajik": "samajik", "review": "review"}                         # ... and the section it stands for
 VIDEO_NAME = {"mr": "व्हिडिओ", "en": "Videos"}
+GALLERY_NAME = {"mr": "गॅलरी", "en": "Gallery"}
 _YOUTUBE = re.compile(r"https?://(?:www\.|m\.|music\.)?(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#\s]*&)?v=|embed/|shorts/|live/|v/)|youtu\.be/)([\w-]{11})(?![\w-])", re.I)
 STORY_SECTIONS = ("rajkiy", "samajik", "blogs", "review")      # sections whose items are stories (the weekly issues are listed on their own)
 DEFAULT_IMAGE = "assets/og-default.jpg"                        # the card shown when a story has no picture a preview can use
@@ -242,6 +253,12 @@ def section_path(section: str) -> str:
     return SECTION_PATH[section] if config.PRETTY_URLS else f"?cat={section}"
 
 
+def album_path(row: Dict[str, Any]) -> str:
+    """'gallery/<words>': an album's own address. "" while it has none (PRETTY_URLS off, or no words yet)."""
+    slug = str(row.get("slug") or "")
+    return f"gallery/{quote(slug, safe='-')}" if config.PRETTY_URLS and slug else ""
+
+
 def video_path(row: Dict[str, Any]) -> str:
     """'video/<words>': a video's own address. "" while it has none (PRETTY_URLS off, or no words yet)."""
     slug = str(row.get("slug") or "")
@@ -370,6 +387,56 @@ def video_story(row: Dict[str, Any], lang: str, site: str) -> Dict[str, Any]:
             "body": f"<p>{esc(description)}</p>" if description else "", "media": f'<div class="single-post-media">{player}</div>', "author": "",
             "section": VIDEO_NAME[lang], "published": uploaded.date() if uploaded else None, "published_iso": "", "modified_iso": "",
             "canonical": canonical, "target": with_lang(canonical, lang), "jsonld": data}
+
+
+def album_story(row: Dict[str, Any], lang: str, site: str) -> Dict[str, Any]:
+    """The same for one gallery album (row of `albums` with its `photos`): the cover is its picture, the photos are listed for crawlers."""
+    lang = "en" if lang == "en" and str(row.get("title_en") or "").strip() else "mr"
+    esc = lambda text: html.escape(str(text), quote=True)       # noqa: E731
+    title = _pick(row, "title", lang)
+    caption = _pick(row, "caption", lang)
+    videos = row.get("kind") == "video"                          # a video album: its items are videos (each with its picture)
+    photos = [p for p in row.get("photos") or [] if p.get("video_url" if videos else "image")]
+    summary = summary_of(caption, html.escape(title))
+    first = next((p["image"] for p in photos if p.get("image")), "")
+    image = preview_image(row.get("cover") or first, site)
+    canonical = f"{site}/{album_path(row)}"
+    named = lambda p: _pick(p, "caption", lang)                 # noqa: E731
+    day = parse_date(row.get("event_date"))
+    if videos:
+        stamp = _india(row.get("created_at"))
+        uploaded = _iso(day) if day else (stamp.isoformat() if stamp else "")
+
+        def part(p: Dict[str, Any]) -> Dict[str, Any]:
+            watch = str(p.get("video_url") or "")
+            found = _YOUTUBE.match(watch)
+            item: Dict[str, Any] = {"@type": "VideoObject", "name": (named(p)[:110] or title), "description": (named(p)[:300] or title),
+                                    "thumbnailUrl": [preview_image(p.get("image"), site) if p.get("image") else image], "inLanguage": lang}
+            if uploaded:
+                item["uploadDate"] = uploaded
+            if found:
+                item["embedUrl"] = f"https://www.youtube.com/embed/{found.group(1)}"
+            else:
+                item["contentUrl"] = absolute(watch, site)
+            return item
+
+        data: Dict[str, Any] = {"@context": "https://schema.org", "@type": "CollectionPage", "name": title, "description": summary, "url": canonical,
+                                "inLanguage": lang, "image": [image], "publisher": _publisher(site, lang), "hasPart": [part(p) for p in photos[:50]]}
+        figures = "".join((f'<figure><a href="{esc(absolute(p["video_url"], site))}">'
+                           + (f'<img src="{esc(absolute(p["image"], site))}" alt="{esc(named(p)[:120] or title)}" loading="lazy">' if p.get("image") else esc(named(p)[:120] or title))
+                           + "</a>" + (f"<figcaption>{esc(named(p))}</figcaption>" if named(p) else "") + "</figure>") for p in photos[:100])
+    else:
+        data = {"@context": "https://schema.org", "@type": "ImageGallery", "name": title, "description": summary, "url": canonical,
+                "inLanguage": lang, "image": [image], "publisher": _publisher(site, lang),
+                "associatedMedia": [{"@type": "ImageObject", "contentUrl": absolute(p["image"], site), "caption": named(p)[:300] or title} for p in photos[:50]]}
+        figures = "".join(f'<figure><img src="{esc(absolute(p["image"], site))}" alt="{esc(named(p)[:120] or title)}" loading="lazy">'
+                          + (f"<figcaption>{esc(named(p))}</figcaption>" if named(p) else "") + "</figure>" for p in photos[:100])
+    if day:
+        data["dateCreated"] = _iso(day)
+    name = GALLERY_NAME[lang]
+    return {"lang": lang, "type": "website", "title": title, "summary": summary, "image": image,
+            "body": (f"<p>{esc(caption)}</p>" if caption else "") + figures, "author": "", "section": name, "published": day, "published_iso": "",
+            "modified_iso": "", "canonical": canonical, "target": with_lang(canonical, lang), "jsonld": data}
 
 
 # ---------------------------------------------------------------------------------------------------- the share page
@@ -556,6 +623,13 @@ def page_response(kind: str, slug: str) -> Response:
         if row:
             story = video_story(row, lang, site)
             crumbs = [(SITE_NAME[story["lang"]], site + "/"), (story["title"], story["canonical"])]
+    elif kind == "gallery":
+        row = database.get_album_by_slug(slug)
+        if row and str(row.get("slug")) != slug:                                       # (written with capitals: the one spelling)
+            return redirect(with_lang(f"{site}/{album_path(row)}", lang), code=301)
+        if row:
+            story = album_story(row, lang, site)
+            crumbs = [(SITE_NAME[story["lang"]], site + "/"), (GALLERY_NAME[story["lang"]], f"{site}/{section_path('gallery')}"), (story["title"], story["canonical"])]
     elif kind in PAGE_KINDS:
         row = database.get_article_by_slug(slug)
         # the right section's address for it, and today's words: a link with the words it had before goes on to the new ones
@@ -722,16 +796,28 @@ def sitemap():
         touch("weekly", day)
         entries.append(_url_entry(f"{site}/{issue_path(row['issue_no'])}", day, [absolute(row.get("image"), site)]))
 
-    for row in database.get_videos():
+    videos = database.get_videos()
+    for row in videos:
         if video_path(row):
             day = _day(row.get("created_at"))
             touch("video", day)
             entries.append(_url_entry(f"{site}/{video_path(row)}", day, [absolute(row.get("thumbnail"), site)]))
+    try:
+        albums = database.get_albums()
+    except Exception:                                                           # (the gallery tables are not there yet: the rest of the sitemap is still given)
+        albums = []
+    for row in albums:
+        if album_path(row):
+            day = _day(row.get("created_at"))
+            touch("gallery", day)
+            entries.append(_url_entry(f"{site}/{album_path(row)}", day, [absolute(row.get("cover"), site)]))
 
     top = [_url_entry(site + "/", max(newest.values(), default=""))]
-    for section in (*STORY_SECTIONS, "weekly"):
+    holds_videos = lambda a: a.get("kind") == "video"                                # noqa: E731
+    present |= ({"gallery"} if any(not holds_videos(a) for a in albums) else set()) | ({"videos"} if videos or any(holds_videos(a) for a in albums) else set())
+    for section in (*STORY_SECTIONS, "weekly", "gallery", "videos"):
         if section in present:
-            top.append(_url_entry(f"{site}/{section_path(section)}", newest.get(section, "")))
+            top.append(_url_entry(f"{site}/{section_path(section)}", newest.get({"videos": "video"}.get(section, section), "")))
     xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'
            + "\n".join(top + entries) + "\n</urlset>\n")

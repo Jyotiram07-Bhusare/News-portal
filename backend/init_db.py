@@ -49,7 +49,7 @@ def add_missing_columns():
         cur = conn.cursor()
         for spec in (database.ENGLISH_COLUMNS, database.UPDATED_COLUMNS, database.LATEST_COLUMNS, database.ORDER_COLUMNS, database.SLUG_COLUMNS,
                      database.CLICK_COLUMNS, database.REVIEW_COLUMNS, database.PLACEMENT_ORDER_COLUMNS, database.COMMENTER_COLUMNS, database.PUBLISHED_COLUMNS, database.TAG_COLUMNS,
-                     database.OLD_SLUG_COLUMNS, database.VIDEO_SLUG_COLUMNS):
+                     database.OLD_SLUG_COLUMNS, database.VIDEO_SLUG_COLUMNS, database.GALLERY_COLUMNS):
             for table, columns in spec.items():
                 cur.execute("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s",
                             (config.DB_NAME, table))

@@ -1121,7 +1121,7 @@ function prettifyMenuLinks() {
   if (!prettyUrlsOn()) return;
   document.querySelectorAll("a[data-route]").forEach((a) => {
     const route = a.getAttribute("data-route");
-    if (/^(weekly|cat-(rajkiy|samajik|blogs|review))$/.test(route)) a.setAttribute("href", pathForKey(route));
+    if (/^(weekly|gallery|videos|cat-(rajkiy|samajik|blogs|review))$/.test(route)) a.setAttribute("href", pathForKey(route));
   });
 }
 
@@ -1135,30 +1135,31 @@ function initNavigation() {
   if (closeBtn) closeBtn.addEventListener("click", closeDrawer);
   if (overlay) overlay.addEventListener("click", closeDrawer);
 
-  // "News" accordion inside the slide-out menu
-  const newsGroup = document.getElementById("drawer-news-group");
-  const newsToggle = document.getElementById("drawer-news-toggle");
-  if (newsGroup && newsToggle) {
-    newsToggle.addEventListener("click", () => {
-      const open = newsGroup.classList.toggle("open");
-      newsToggle.setAttribute("aria-expanded", String(open));
-    });
-  }
+  // "News" and "Gallery" accordions inside the slide-out menu
+  [["drawer-news-group", "drawer-news-toggle"], ["drawer-gallery-group", "drawer-gallery-toggle"]].forEach(([groupId, toggleId]) => {
+    const group = document.getElementById(groupId);
+    const toggle = document.getElementById(toggleId);
+    if (group && toggle) {
+      toggle.addEventListener("click", () => {
+        const open = group.classList.toggle("open");
+        toggle.setAttribute("aria-expanded", String(open));
+      });
+    }
+  });
 
-  // Click toggle for dropdown on touch/mobile
-  const newsItem = document.querySelector(".nav-item.has-dropdown");
-  if (newsItem) {
-    newsItem.querySelector(".nav-link").addEventListener("click", (e) => {
+  // Click toggle for the dropdowns (News, Gallery) on touch/mobile
+  document.querySelectorAll(".nav-item.has-dropdown").forEach((item) => {
+    item.querySelector(".nav-link").addEventListener("click", (e) => {
       e.preventDefault();
-      newsItem.classList.toggle("open-dropdown");
+      item.classList.toggle("open-dropdown");
     });
 
     document.addEventListener("click", (e) => {
-      if (!newsItem.contains(e.target)) {
-        newsItem.classList.remove("open-dropdown");
+      if (!item.contains(e.target)) {
+        item.classList.remove("open-dropdown");
       }
     });
-  }
+  });
 }
 
 // Global Category Filter — every section has its own address (#weekly, #cat-rajkiy ...), so Back, Forward,
@@ -1170,11 +1171,12 @@ window.setCategoryFilter = function(category) {
 
 function updateNavActiveStates(category) {
   const inNewsMenu = category === "samajik" || category === "rajkiy";
+  const inGalleryMenu = category === "gallery" || category === "videos";       // (the Gallery menu = Photos + Videos)
 
   // Update nav active states (desktop header; "News" lights up for its Samajik / Rajkiy children)
   document.querySelectorAll(".nav-item").forEach(item => {
     const nav = item.getAttribute("data-nav");
-    if (nav === category || (nav === "news" && inNewsMenu) || (category === "all" && nav === "home")) {
+    if (nav === category || (nav === "news" && inNewsMenu) || (nav === "gallery" && inGalleryMenu) || (category === "all" && nav === "home")) {
       item.classList.add("active");
     } else {
       item.classList.remove("active");
@@ -1191,7 +1193,7 @@ function updateNavActiveStates(category) {
 
   // Phone category chips (kept in view while you swipe them)
   document.querySelectorAll(".chip").forEach(chip => {
-    const on = chip.dataset.cat === category;
+    const on = chip.dataset.cat === category || (chip.dataset.cat === "gallery" && inGalleryMenu);       // (one Gallery chip for Photos and Videos)
     chip.classList.toggle("active", on);
     if (on) chip.setAttribute("aria-current", "true");
     else chip.removeAttribute("aria-current");
@@ -1216,6 +1218,12 @@ function updateNavActiveStates(category) {
   if (newsGroup && inNewsMenu) {
     newsGroup.classList.add("open");
     if (newsToggle) newsToggle.setAttribute("aria-expanded", "true");
+  }
+  const galleryGroup = document.getElementById("drawer-gallery-group");
+  const galleryToggle = document.getElementById("drawer-gallery-toggle");
+  if (galleryGroup && inGalleryMenu) {
+    galleryGroup.classList.add("open");
+    if (galleryToggle) galleryToggle.setAttribute("aria-expanded", "true");
   }
 }
 
@@ -1552,7 +1560,7 @@ function leaveVideoAddress() {
 
 // --- Video Player Modal Opener ---
 window.openVideoModal = function(videoId) {
-  const raw = videoPostsData.find(v => v.id === videoId);
+  const raw = videoId && typeof videoId === "object" ? videoId : videoPostsData.find(v => v.id === videoId);      // (a video of a gallery album is given as it is: js/gallery.js)
   if (!raw) return;
   videoAddressDone = true;
   const video = videoView(raw);
@@ -1603,7 +1611,7 @@ window.openVideoModal = function(videoId) {
   body.innerHTML = `
     <div class="video-player-wrapper">
       ${screen}
-      <div class="video-details-pad">
+      ${raw.bare ? "" : `<div class="video-details-pad">
         ${lengthLine ? `<p style="font-size:13px; font-weight:600; color:var(--meta-color); margin:0 0 10px">${lengthLine}</p>` : ""}
         <div class="video-meta-row">
           <span class="category-tag-badge video-badge" style="position:static">${video.categoryLabel}</span>
@@ -1614,11 +1622,11 @@ window.openVideoModal = function(videoId) {
         <h3 style="font-size:18px; font-weight:700; color:var(--title-color); margin:10px 0 8px; line-height:1.4">
           ${video.title}
         </h3>
-        ${video.description ? `<p style="font-size:13.5px; color:var(--text-color); line-height:1.6; margin-bottom:14px">${video.description}</p>` : ""}
+        ${video.description ? `<p style="font-size:13.5px; color:var(--text-color); line-height:1.6; margin-bottom:14px; white-space:pre-line">${video.description}</p>` : ""}
         <div style="display:flex; gap:10px; flex-wrap:wrap">
           ${buttons}
         </div>
-      </div>
+      </div>`}
     </div>
   `;
 
@@ -1788,6 +1796,9 @@ function queryForKey(key) {
   if (!key) return "";
   if (key.startsWith("tag-")) return "tag=" + encodeURIComponent(key.slice(4));
   if (key === "weekly") return "cat=weekly";
+  if (key === "gallery") return "cat=gallery";
+  if (key === "videos") return "cat=videos";
+  if ((m = key.match(/^album-([a-z0-9-]+)$/i))) return "album=" + m[1];
   if ((m = key.match(/^(post|issue)-(\d+)$/))) return m[1] + "=" + m[2];
   if ((m = key.match(/^cat-(rajkiy|samajik|blogs|review)$/))) return "cat=" + m[1];
   return "";
@@ -1810,6 +1821,9 @@ function pathForKey(key) {
   if (prettyUrlsOn()) {
     if (!key) return "/";
     if (key === "weekly") return "/weekly";
+    if (key === "gallery") return "/gallery";
+    if (key === "videos") return "/video";
+    if ((m = key.match(/^album-([a-z0-9-]+)$/i))) return "/gallery/" + m[1];
     if ((m = key.match(/^cat-(rajkiy|samajik|blogs|review)$/))) return "/" + SECTION_PATH[m[1]];
     if ((m = key.match(/^issue-(\d+)$/))) return "/weekly/" + m[1];
     if ((m = key.match(/^post-(\d+)$/))) {
@@ -1850,6 +1864,9 @@ function parseRoute(hash) {
   let m;
   if (!h || h === "home") return { type: "home" };
   if (h === "weekly") return { type: "weekly" };
+  if (h === "gallery") return { type: "gallery" };
+  if (h === "videos") return { type: "videos" };
+  if ((m = h.match(/^album-([a-z0-9-]+)$/i))) return { type: "album", slug: m[1] };
   if ((m = h.match(/^issue-(\d+)$/))) return { type: "issue", no: parseInt(m[1], 10) };
   if ((m = h.match(/^cat-(rajkiy|samajik|blogs|review)$/))) return { type: "cat", cat: m[1] };
   if ((m = h.match(/^post-(\d+)$/))) return { type: "post", id: parseInt(m[1], 10) };
@@ -1861,8 +1878,11 @@ const routeKeyOf = (r) =>
     : r.type === "issue" ? "issue-" + r.no
       : r.type === "cat" ? "cat-" + r.cat
         : r.type === "post" ? "post-" + r.id
-          : r.type === "tag" ? "tag-" + r.tag
-            : "";
+          : r.type === "gallery" ? "gallery"
+            : r.type === "videos" ? "videos"
+              : r.type === "album" ? "album-" + r.slug
+                : r.type === "tag" ? "tag-" + r.tag
+                  : "";
 
 // the view named in the address: "?post=12" (or ?issue= / ?cat=); null when the query names none
 function routeFromQuery(search) {
@@ -1871,9 +1891,11 @@ function routeFromQuery(search) {
   if (q.has("post")) return /^\d+$/.test(q.get("post")) ? { type: "post", id: parseInt(q.get("post"), 10) } : unknown;
   if (q.has("issue")) return /^\d+$/.test(q.get("issue")) ? { type: "issue", no: parseInt(q.get("issue"), 10) } : unknown;
   if (q.has("tag")) { const tag = q.get("tag").trim(); return tag && tag.length <= 1000 ? { type: "tag", tag } : unknown; }
+  if (q.has("album")) { const slug = q.get("album").trim(); return /^[a-z0-9-]{1,190}$/i.test(slug) ? { type: "album", slug } : unknown; }
   if (q.has("cat")) {
     const cat = q.get("cat");
-    return cat === "weekly" ? { type: "weekly" } : /^(rajkiy|samajik|blogs|review)$/.test(cat) ? { type: "cat", cat } : unknown;
+    return cat === "weekly" ? { type: "weekly" } : cat === "gallery" ? { type: "gallery" } : cat === "videos" ? { type: "videos" }
+      : /^(rajkiy|samajik|blogs|review)$/.test(cat) ? { type: "cat", cat } : unknown;
   }
   return null;
 }
@@ -1887,6 +1909,9 @@ function routeFromPath(pathname) {
   try { parts = decodeURIComponent(pathname).replace(/^\/+|\/+$/g, "").split("/"); } catch (e) { return null; }
   const first = parts[0];
   if (parts.length === 1 && first === "weekly") return { type: "weekly" };
+  if (parts.length === 1 && first === "gallery") return { type: "gallery" };
+  if (parts.length === 2 && first === "gallery" && parts[1]) return { type: "album", slug: parts[1] };
+  if (parts.length === 1 && first === "video") return { type: "videos" };
   if (parts.length === 1 && PATH_SECTION[first]) return { type: "cat", cat: PATH_SECTION[first] };
   if (parts.length === 2 && first === "weekly") return /^\d+$/.test(parts[1]) ? { type: "issue", no: parseInt(parts[1], 10) } : { type: "home", unknown: true };
   if (parts.length === 2 && PATH_SECTION[first] && parts[1]) {
@@ -1927,8 +1952,7 @@ function setDocTitle(text) {
 // Go to a view: closes menus / sheets first, adds ONE history entry, draws the view.
 window.navigate = function(route) {
   const key = route || "";
-  const dropdown = document.querySelector(".nav-item.has-dropdown");
-  if (dropdown) dropdown.classList.remove("open-dropdown");
+  document.querySelectorAll(".nav-item.has-dropdown").forEach((item) => item.classList.remove("open-dropdown"));
   closeModals();
   closeDrawer();
   closeSearchBar();
@@ -2006,7 +2030,17 @@ function renderRoute({ scroll = true, restoreY = null } = {}) {
   // an old "#post-<weekly article id>" link becomes the proper "#issue-<number>" address
   if (r.type === "post" && article.category === "weekly" && article.issue) replaceUrl("issue-" + article.issue);
 
-  if (r.type === "tag") {
+  document.body.classList.toggle("view-gallery", r.type === "gallery" || r.type === "videos" || r.type === "album");     // (the Gallery uses the whole width)
+
+  if (r.type === "gallery" || r.type === "videos" || r.type === "album") {
+    currentCategory = r.type === "videos" ? "videos" : "gallery";
+    renderedRoute = routeKeyOf(r);
+    renderGalleryView(r);                                             // (js/gallery.js)
+    updateNavActiveStates(currentCategory);
+    const info = galleryViewInfo(r);
+    setDocTitle(info.title);
+    seoForView(r.type === "album" ? "album" : "section", renderedRoute, { section: currentCategory, album: info });
+  } else if (r.type === "tag") {
     currentCategory = "tag";
     renderedRoute = routeKeyOf(r);
     renderTagView(r.tag);
@@ -2046,11 +2080,11 @@ function renderRoute({ scroll = true, restoreY = null } = {}) {
 
 // What search engines and a pasted link read for the view that is on the screen (js/seo.js): title, description, canonical address, preview
 // tags, structured data. The page works without it.
-function seoForView(kind, key, { article = null, section = "", tag = "" } = {}) {
+function seoForView(kind, key, { article = null, section = "", tag = "", album = null } = {}) {
   if (!window.LokmangalSEO) return;
   window.LokmangalSEO.apply({
-    kind, section, article, tag, path: pathForKey(key).slice(1),
-    sectionPath: article ? pathForKey(routeForCategory(article.category)).slice(1) : "",
+    kind, section, article, tag, album, path: pathForKey(key).slice(1),
+    sectionPath: article ? pathForKey(routeForCategory(article.category)).slice(1) : album ? pathForKey("gallery").slice(1) : "",
   });
 }
 

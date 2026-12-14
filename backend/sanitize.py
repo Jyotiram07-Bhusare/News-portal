@@ -9,6 +9,7 @@ The website puts the news texts into its pages as HTML, so the rule is: what is 
 import html
 import re
 import unicodedata
+from datetime import datetime
 from typing import Any, Dict, Optional
 
 import nh3
@@ -312,6 +313,90 @@ def link_address(value: Any, label: str = "The click link") -> str:
     if len(text) > 1000 or not _ANY_WEB_URL.fullmatch(text):
         raise ValidationError(f"{label} must start with http:// or https://")
     return text
+
+
+# ---- gallery: an album per event, with photos ----
+CAPTION_MAX = 600
+
+
+def caption(value: Any, label: str = "The caption") -> str:
+    """2-3 lines of plain text under a photo / an album: no markup, new lines stay, at most CAPTION_MAX characters."""
+    text = plain(value, 5_000, label)
+    text = "\n".join(line.strip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"))
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    if len(text) > CAPTION_MAX:
+        raise ValidationError(f"{label} is too long (at most {CAPTION_MAX} characters).")
+    return text
+
+
+def _event_date(value: Any) -> str:
+    text = "" if value is None else str(value).strip()
+    if not text:
+        return ""
+    try:
+        return datetime.strptime(text[:10], "%Y-%m-%d").strftime("%Y-%m-%d")
+    except ValueError:
+        raise ValidationError("The date of the event must be like 2026-12-14")
+
+
+ALBUM_KINDS = ("photo", "video")
+_YOUTUBE_ID = re.compile(r"https?://(?:www\.|m\.|music\.)?(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#\s]*&)?v=|embed/|shorts/|live/|v/)|youtu\.be/)([\w-]{11})(?![\w-])", re.I)
+
+
+def youtube_id(address: Any) -> str:
+    """The 11-character id of a YouTube link (watch?v=, youtu.be/, /embed/, /shorts/, /live/), "" for any other address."""
+    found = _YOUTUBE_ID.match(str(address or "").strip())
+    return found.group(1) if found else ""
+
+
+def album(data: Dict[str, Any], creating: bool) -> Dict[str, Any]:
+    """An album (only the keys that were sent). Its kind - photo or video - is chosen when it is made and never changes."""
+    out: Dict[str, Any] = {}
+    if creating:
+        kind = str(data.get("kind") or "photo").strip()
+        if kind not in ALBUM_KINDS:
+            raise ValidationError("An album holds photos or videos")
+        out["kind"] = kind
+    if creating or "title" in data:
+        title = plain(data.get("title"), 300, "The album name")
+        if not title:
+            raise ValidationError("Album name is required")
+        out["title"] = title
+    if "title_en" in data:
+        out["title_en"] = plain(data.get("title_en"), 300, "The English album name")
+    for key in ("caption", "caption_en"):
+        if key in data:
+            out[key] = caption(data.get(key), "The album caption")
+    if "event_date" in data:
+        out["event_date"] = _event_date(data.get("event_date"))
+    if "cover_id" in data:
+        out["cover_id"] = None if str(data["cover_id"] if data["cover_id"] is not None else "").strip() == "" else whole_number(data["cover_id"], "cover_id", 1, 2**32)
+    return out
+
+
+def photo(data: Dict[str, Any], creating: bool, kind: str = "photo") -> Dict[str, Any]:
+    """An item of an album (only the keys that were sent): a photo - its picture, upload it first - or, in a video album, a video: its link or
+    uploaded file and its picture (a YouTube video has one of its own). The caption, the place in the album."""
+    out: Dict[str, Any] = {}
+    if kind == "video":
+        found = ""
+        if creating or "video_url" in data:
+            address = video_address(data.get("video_url"))
+            found = youtube_id(address)
+            out["video_url"] = f"https://www.youtube.com/watch?v={found}" if found else address
+        if creating or "image" in data:
+            thumb = str(data.get("image") or "").strip()
+            out["image"] = picture(thumb, label="The video's picture") if thumb else (f"https://img.youtube.com/vi/{found}/hqdefault.jpg" if found else "")
+    elif creating or "image" in data:
+        out["image"] = picture(data.get("image"), label="The photo")
+        if not out["image"]:
+            raise ValidationError("A photo is required (upload it first)")
+    for key in ("caption", "caption_en"):
+        if key in data:
+            out[key] = caption(data.get(key), "The photo caption")
+    if "sort_order" in data and str(data["sort_order"] if data["sort_order"] is not None else "").strip() != "":
+        out["sort_order"] = whole_number(data["sort_order"], "sort_order", 1, 100_000)
+    return out
 
 
 AD_TYPES = ("image", "video")

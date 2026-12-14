@@ -39,7 +39,7 @@ ALLOWED_VIDEO_EXTENSIONS = {"mp4", "m4v", "mov", "webm", "ogv"}
 VIDEO_CONTENT_TYPES = {"mp4": "video/mp4", "m4v": "video/x-m4v", "mov": "video/quicktime", "webm": "video/webm", "ogv": "video/ogg"}
 MB = 1024 * 1024
 # the pictures this program makes for videos and ads (named after the Admin Panel's upload): only these may be deleted again
-OWN_PICTURE_PREFIXES = ("video-poster_", "ad-image_", "ad-poster_")
+OWN_PICTURE_PREFIXES = ("video-poster_", "ad-image_", "ad-poster_", "gallery-photo_")
 
 api = Blueprint("api", __name__, url_prefix="/api")
 
@@ -680,6 +680,143 @@ def discard_uploaded_ad_image():
 
 
 # -------------------------------------------------------------
+# REST API: Gallery (an album per event, with photos; a photo comes from POST /upload/image, its row from POST /albums/<id>/photos)
+# -------------------------------------------------------------
+GALLERY_PHOTOS_AT_ONCE = 60
+
+
+@api.get("/albums")
+def get_albums():
+    albums = database.get_albums()
+    return ok(count=len(albums), albums=albums)
+
+
+@api.get("/albums/<int:album_id>")
+def get_album(album_id):
+    album = database.get_album(album_id)
+    if not album:
+        return fail("Album not found", 404)
+    return ok(album=album)
+
+
+@api.post("/albums")
+@auth.admin_required
+def create_album():
+    try:
+        clean = sanitize.album(body(), creating=True)
+    except sanitize.ValidationError as e:
+        return fail(str(e), 400)
+    album = database.get_album(database.create_album(clean))
+    database.publish_gallery_file()
+    indexnow.album_changed(album)
+    return jsonify({"success": True, "message": "अल्बम यशस्वीरीत्या तयार झाला!", "album": album}), 201
+
+
+@api.route("/albums/<int:album_id>", methods=["PUT", "POST"])
+@auth.admin_required
+def update_album(album_id):
+    data = body()
+    if not data:
+        return fail("No update data provided", 400)
+    try:
+        clean = sanitize.album(data, creating=False)
+        changed = database.update_album(album_id, clean)
+    except (sanitize.ValidationError, ValueError) as e:
+        return fail(str(e), 400)
+    if not changed:
+        return fail("Album not found" if not database.get_album(album_id) else "No update data provided", 404 if not database.get_album(album_id) else 400)
+    album = database.get_album(album_id)
+    database.publish_gallery_file()
+    indexnow.album_changed(album)
+    return ok(message="अल्बम अद्यतनित करण्यात आला!", album=album)
+
+
+@api.delete("/albums/<int:album_id>")
+@auth.admin_required
+def delete_album(album_id):
+    album = database.delete_album(album_id)
+    if not album:
+        return fail("Album not found", 404)
+    removed = sum(_remove_upload(p[key]) for p in album["photos"] for key in ("image", "video_url"))      # (the pictures / videos that only this album used)
+    database.publish_gallery_file()
+    indexnow.album_changed(album)                                                # (search engines look again and drop it)
+    return ok(message="अल्बम यशस्वीरीत्या हटवला!", files_removed=removed)
+
+
+@api.post("/albums/<int:album_id>/photos")
+@auth.admin_required
+def add_album_photos(album_id):
+    """Put one photo ({image, caption, caption_en}) or several ({photos: [...]}) at the end of an album (the pictures are uploaded first)."""
+    data = body()
+    items = data.get("photos") if isinstance(data.get("photos"), list) else [data]
+    if not items or len(items) > GALLERY_PHOTOS_AT_ONCE:
+        return fail(f"Send 1 to {GALLERY_PHOTOS_AT_ONCE} photos at a time", 400)
+    album = database.get_album(album_id)
+    if not album:
+        return fail("Album not found", 404)
+    try:
+        clean = [sanitize.photo(item if isinstance(item, dict) else {}, creating=True, kind=album["kind"]) for item in items]
+    except sanitize.ValidationError as e:
+        return fail(str(e), 400)
+    if database.add_photos(album_id, clean) is None:
+        return fail("Album not found", 404)
+    album = database.get_album(album_id)
+    database.publish_gallery_file()
+    indexnow.album_changed(album)
+    return jsonify({"success": True, "message": "फोटो जोडले!", "album": album}), 201
+
+
+@api.route("/albums/<int:album_id>/photos/<int:photo_id>", methods=["PUT", "POST"])
+@auth.admin_required
+def update_album_photo(album_id, photo_id):
+    data = body()
+    if not data:
+        return fail("No update data provided", 400)
+    album = database.get_album(album_id)
+    if not album:
+        return fail("Album not found", 404)
+    try:
+        clean = sanitize.photo(data, creating=False, kind=album["kind"])
+    except sanitize.ValidationError as e:
+        return fail(str(e), 400)
+    before = database.get_photo(album_id, photo_id)
+    if not before:
+        return fail("Photo not found", 404)
+    if not database.update_photo(album_id, photo_id, clean):
+        return fail("No update data provided", 400)
+    after = database.get_photo(album_id, photo_id)
+    removed = sum(_remove_upload(before[key]) for key in ("image", "video_url") if before[key] != after[key])         # (a replaced picture / video is not kept)
+    album = database.get_album(album_id)
+    database.publish_gallery_file()
+    indexnow.album_changed(album)
+    return ok(message="फोटो अद्यतनित करण्यात आला!", album=album, files_removed=removed)
+
+
+@api.delete("/albums/<int:album_id>/photos/<int:photo_id>")
+@auth.admin_required
+def delete_album_photo(album_id, photo_id):
+    row = database.delete_photo(album_id, photo_id)
+    if not row:
+        return fail("Photo not found", 404)
+    removed = sum(_remove_upload(row[key]) for key in ("image", "video_url"))
+    album = database.get_album(album_id)
+    database.publish_gallery_file()
+    indexnow.album_changed(album)
+    return ok(message="फोटो हटवला!", album=album, files_removed=removed)
+
+
+@api.delete("/upload/gallery")
+@auth.admin_required
+def discard_uploaded_gallery_photo():
+    """The Admin Panel takes back a photo it uploaded for an album but could not add to it. Only a file no photo / ad / video points to is deleted."""
+    url = str(body().get("url") or "")
+    parsed = storage.get().parse(url)
+    if not parsed or parsed[0] != "image" or not parsed[1].startswith("gallery-photo_"):
+        return fail("Not an uploaded gallery photo", 400)
+    return ok(removed=_remove_upload(url))
+
+
+# -------------------------------------------------------------
 # REST API: Site settings (the footer's office address, phone and e-mail)
 # -------------------------------------------------------------
 def _settings_problem(data):
@@ -915,7 +1052,7 @@ def health():
 
 # Reads that every visitor makes may be kept by browsers / CloudFront for a few seconds; the Admin Panel always sends its token and so
 # always gets fresh data (Vary: Authorization keeps the two apart).
-PUBLIC_CACHEABLE = {"api.get_articles", "api.get_article", "api.get_weekly", "api.get_videos", "api.get_video", "api.get_ads", "api.get_ad"}
+PUBLIC_CACHEABLE = {"api.get_articles", "api.get_article", "api.get_weekly", "api.get_videos", "api.get_video", "api.get_ads", "api.get_ad", "api.get_albums", "api.get_album"}
 
 
 @api.after_request
@@ -970,10 +1107,11 @@ def register_frontend(app):
     def section_page(kind):
         return lambda: seo.section_response(kind)
 
-    for kind in ("blog", "rajkiy", "samajik", "review", "weekly"):
+    for kind in ("blog", "rajkiy", "samajik", "review", "weekly", "gallery"):
         app.add_url_rule(f"/{kind}/<slug>", f"story_page_{kind}", story_page(kind), strict_slashes=False)
         app.add_url_rule(f"/{kind}", f"section_page_{kind}", section_page(kind), strict_slashes=False)
     app.add_url_rule("/video/<slug>", "story_page_video", story_page("video"), strict_slashes=False)       # (a video's own page: /video/<words>)
+    app.add_url_rule("/video", "section_page_video", section_page("video"), strict_slashes=False)         # (the Gallery's Videos page)
 
     @app.get("/<path:filename>")
     def site_file(filename):              # css/, js/, assets/, admin/... : plain files of the frontend folder
@@ -1061,6 +1199,7 @@ def create_app():
         database.ensure_placement_order_columns()    # ... and the places inside the Popular / Random widgets
         database.number_placements()
         database.ensure_comment_tables()             # ... and the tables of the public comments (a development PC; the server gets them from init_db.py)
+        database.ensure_gallery_tables()             # ... and the Gallery's albums + photos / videos (the same)
     except pymysql.MySQLError:
         pass                                 # MySQL is down / not set up yet: the next start does it
     if config.SERVE_FRONTEND:

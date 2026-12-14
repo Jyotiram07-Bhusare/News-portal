@@ -4244,3 +4244,347 @@ html:lang(mr) .by-word {
 .title-link,
 .title-link:hover { color: inherit; text-decoration: none; }
 .noscript-nav { padding: 12px 16px; text-align: center; font-size: 14px; }
+
+
+/* ==========================================================================
+   GALLERY (js/gallery.js): Photos = an album per event, Videos, and the photo viewer.
+   A text is never drawn on a photo: names, dates and captions are BELOW it (only icons sit on a photo).
+   ========================================================================== */
+body.view-gallery .content-3col-grid {
+  grid-template-columns: minmax(0, 1fr);                /* the Gallery uses the whole width: no side columns */
+}
+
+body.view-gallery #sidebar-wrappers,
+body.view-gallery #sidebar-wrapper {
+  display: none;
+}
+
+.view-gallery-box {
+  min-height: 50vh;
+}
+
+.gallery-title {
+  margin: 4px 0 6px;
+  font-family: var(--title-font);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--title-color);
+  overflow-wrap: anywhere;
+}
+
+.gallery-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 20px;
+}
+
+.gallery-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 18px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--title-color);
+  background: transparent;
+  transition: var(--transition);
+}
+
+.gallery-tab:hover {
+  border-color: var(--main-color);
+  color: var(--main-color);
+}
+
+.gallery-tab.active {
+  background: var(--main-color);
+  border-color: var(--main-color);
+  color: #fff;
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 22px;
+  align-items: start;
+}
+
+.gallery-subtitle {
+  margin: 30px 0 14px;
+  font-family: var(--title-font);
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--title-color);
+}
+
+.gallery-grid + .gallery-subtitle {
+  margin-top: 34px;
+}
+
+.gallery-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--widget-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.gallery-card:hover {
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.12);
+  transform: translateY(-2px);
+}
+
+.gallery-video-card {
+  cursor: pointer;
+}
+
+.gallery-card-media {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  background: var(--border-color);
+  overflow: hidden;
+}
+
+.gallery-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.3s ease;
+}
+
+.gallery-card:hover .gallery-card-media img {
+  transform: scale(1.04);
+}
+
+.gallery-card-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 38px;
+  color: var(--meta-color);
+}
+
+.gallery-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 3px;
+  background: rgba(127, 42, 29, 0.9);
+  color: #fff;
+  font-size: 18px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+.gallery-card-body {
+  padding: 12px 14px 16px;
+  min-width: 0;
+}
+
+.gallery-card-title {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.gallery-card-title .title-link,
+.gallery-video-open {
+  color: var(--title-color);
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gallery-card-title .title-link:hover,
+.gallery-video-open:hover {
+  color: var(--main-color);
+}
+
+.gallery-card-meta {
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: var(--meta-color);
+  overflow-wrap: anywhere;
+}
+
+.gallery-card-meta i {
+  margin-right: 3px;
+}
+
+/* the 2-3 lines under an album / a photo / a video: the line breaks the editor typed stay, more than three lines are cut in a list */
+.gallery-caption {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-color);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.gallery-photos {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 20px;
+}
+
+.gallery-photo {
+  margin: 0;
+  min-width: 0;
+}
+
+.gallery-photo-media {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  aspect-ratio: 4 / 3;
+  background: var(--border-color);
+  border-radius: var(--border-radius);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.gallery-photo-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.3s ease;
+}
+
+.gallery-photo-media:hover img {
+  transform: scale(1.04);
+}
+
+.gallery-photo-media.is-video {
+  cursor: pointer;
+}
+
+.gallery-photo-media .gallery-card-empty {
+  background: var(--border-color);
+}
+
+.gallery-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.gallery-photo-media:hover .gallery-zoom,
+.gallery-photo-media:focus-visible .gallery-zoom {
+  opacity: 1;
+}
+
+.gallery-photo figcaption {
+  padding: 8px 2px 0;
+  font-size: 13.5px;
+}
+
+.gallery-back {
+  margin: 24px 0 0;
+  font-weight: 600;
+}
+
+.gallery-back a {
+  color: var(--main-color);
+}
+
+/* the photo viewer */
+.modal-card--photo {
+  max-width: 1000px;
+  background: #0d0d0d;                     /* the photo alone on a dark ground */
+}
+
+.modal-card--photo .modal-header-bar {
+  justify-content: flex-end;
+  min-height: 0;
+  padding: 6px 10px;
+  background: #0d0d0d;
+  border-bottom: 0;
+}
+
+.modal-card--photo .modal-close-icon {
+  width: 38px;
+  height: 38px;
+  color: #fff;
+}
+
+.photo-viewer-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  background: #111;
+}
+
+.photo-viewer-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: min(68vh, 760px);
+  object-fit: contain;
+}
+
+.photo-viewer-nav {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.photo-viewer-nav:hover {
+  background: rgba(0, 0, 0, 0.8);
+}
+
+.photo-viewer-prev {
+  left: 10px;
+}
+
+.photo-viewer-next {
+  right: 10px;
+}
+

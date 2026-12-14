@@ -24,6 +24,9 @@ let appState = {
   editingVideoId: null,          // id while the video form edits an existing video (null = a new video)
   maxVideoMb: 200,               // the backend's limit for one video file (/api/health tells it)
   maxUploadMb: 50,               // ... and for one photo
+  albums: [],                    // the Gallery section (admin-gallery.js): the albums, each with its photos
+  albumsLoaded: false,           // true once the list really came from the backend
+  albumsFailed: false,
   ads: [],                       // the Advertisements section (admin-ads.js)
   adsLoaded: false,              // true once the list really came from the backend
   adsFailed: false,
@@ -283,6 +286,7 @@ function initNavigation() {
     else if (hash === 'weekly') switchTab('tab-weekly');
     else if (hash === 'videos') switchTab('tab-videos');
     else if (hash === 'ads') switchTab('tab-ads');
+    else if (hash === 'gallery') switchTab('tab-gallery');
     else if (hash === 'comments') switchTab('tab-comments');
     else if (hash === 'footer') switchTab('tab-footer');
     else switchTab('tab-dashboard');
@@ -294,6 +298,7 @@ function initNavigation() {
     else if (h === 'weekly') switchTab('tab-weekly');
     else if (h === 'videos') switchTab('tab-videos');
     else if (h === 'ads') switchTab('tab-ads');
+    else if (h === 'gallery') switchTab('tab-gallery');
     else if (h === 'comments') switchTab('tab-comments');
     else if (h === 'footer') switchTab('tab-footer');
   }
@@ -386,6 +391,7 @@ function switchTab(tabId) {
     'tab-weekly': 'साप्ताहिक ई-पेपर (Weekly PDF)',
     'tab-videos': 'व्हिडिओ अपलोड (Videos)',
     'tab-ads': 'जाहिरात (Advertisements)',
+    'tab-gallery': 'गॅलरी (Gallery)',
     'tab-comments': 'प्रतिक्रिया (Comments)',
     'tab-footer': 'फूटर माहिती (Footer)'
   };
@@ -533,6 +539,7 @@ async function loadAllData() {
     fetchWeekly(),
     fetchVideos(),
     fetchAds(),
+    fetchGallery(),
     fetchSettings(),
     fetchComments()
   ]);
@@ -541,7 +548,7 @@ async function loadAllData() {
 }
 
 // The numbers of the dashboard start as "…" (not as made-up numbers): a number that never arrives becomes "—", never a wrong "0".
-const LIVE_COUNTERS = ['sidebar-articles-count', 'sidebar-weekly-count', 'sidebar-videos-count', 'sidebar-ads-count', 'sidebar-comments-count', 'stat-total-articles', 'stat-total-weekly',
+const LIVE_COUNTERS = ['sidebar-articles-count', 'sidebar-weekly-count', 'sidebar-videos-count', 'sidebar-ads-count', 'sidebar-gallery-count', 'sidebar-comments-count', 'stat-total-articles', 'stat-total-weekly',
                        'stat-total-rajkiy', 'stat-total-samajik', 'stat-total-popular', 'stat-total-random'];
 
 function backendProblem(state) {
@@ -689,6 +696,9 @@ function updateBadgeCounts() {
 
   const adCount = document.getElementById('sidebar-ads-count');
   if (adCount && appState.adsLoaded) adCount.textContent = appState.ads.length;
+
+  const galleryCount = document.getElementById('sidebar-gallery-count');
+  if (galleryCount && appState.albumsLoaded) galleryCount.textContent = appState.albums.length;
 }
 
 // -------------------------------------------------------------

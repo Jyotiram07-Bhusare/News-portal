@@ -55,6 +55,7 @@ database.renumber_all_by_date = lambda: None
 database.ensure_placement_order_columns = lambda: True
 database.number_placements = lambda: None
 database.ensure_comment_tables = lambda: True
+database.ensure_gallery_tables = lambda: None
 
 import app as app_module  # noqa: E402
 import auth  # noqa: E402
@@ -68,6 +69,7 @@ class FakeDB:
         self.articles, self.weekly, self.videos, self.ads = {}, {}, {}, {}
         self.next_article, self.next_video, self.next_ad = 10000, 1, 1
         self.comments, self.next_comment, self.comment_tables = {}, 1, True
+        self.albums, self.photos, self.next_album, self.next_photo = {}, {}, 1, 1
         self.commenters, self.codes, self.login_rows = {}, {}, {}
 
     # ---- articles
@@ -274,7 +276,83 @@ class FakeDB:
 
     def upload_in_use(self, url, except_video=None, except_ad=None):
         return (any(v["id"] != except_video and url in (v["video_url"], v["thumbnail"]) for v in self.videos.values())
-                or any(a["id"] != except_ad and url in (a["media_url"], a["thumbnail"]) for a in self.ads.values()))
+                or any(a["id"] != except_ad and url in (a["media_url"], a["thumbnail"]) for a in self.ads.values())
+                or any(url in (p["image"], p.get("video_url")) for p in self.photos.values()))
+
+    # ---- gallery
+    def _album(self, row):
+        photos = sorted((p for p in self.photos.values() if p["album_id"] == row["id"]), key=lambda p: (p.get("sort_order") or 10**9, p["id"]))
+        chosen = next((p for p in photos if p["id"] == row.get("cover_id")), None) or (photos[0] if photos else None)
+        return {**row, "photos": [dict(p) for p in photos], "photos_count": len(photos), "cover": chosen["image"] if chosen else ""}
+
+    def get_albums(self):
+        return [self._album(a) for a in sorted(self.albums.values(), key=lambda a: (not a.get("event_date"), a.get("event_date") and -int(a["event_date"].replace("-", "")), -a["id"]))]
+
+    def get_album(self, album_id):
+        return self._album(self.albums[album_id]) if album_id in self.albums else None
+
+    def get_album_by_slug(self, slug):
+        row = next((a for a in self.albums.values() if str(a.get("slug") or "").lower() == slug.lower()), None)
+        return self._album(row) if row else None
+
+    def create_album(self, data):
+        new_id, self.next_album = self.next_album, self.next_album + 1
+        self.albums[new_id] = {"id": new_id, "title_en": "", "caption": "", "caption_en": "", "event_date": "", "cover_id": None, "slug": f"album-{new_id}",
+                               "kind": "photo", "created_at": "2026-12-14 06:30:00", **data}
+        return new_id
+
+    def update_album(self, album_id, data):
+        if album_id not in self.albums or not data:
+            return False
+        if data.get("cover_id") is not None and not any(p["id"] == data["cover_id"] and p["album_id"] == album_id for p in self.photos.values()):
+            raise ValueError("The cover must be a photo of this album")
+        self.albums[album_id].update(data)
+        return True
+
+    def delete_album(self, album_id):
+        album = self.get_album(album_id)
+        if album:
+            self.albums.pop(album_id)
+            self.photos = {k: p for k, p in self.photos.items() if p["album_id"] != album_id}
+        return album
+
+    def add_photos(self, album_id, photos):
+        if album_id not in self.albums:
+            return None
+        ids = []
+        for photo in photos:
+            new_id, self.next_photo = self.next_photo, self.next_photo + 1
+            count = sum(1 for p in self.photos.values() if p["album_id"] == album_id)
+            self.photos[new_id] = {"id": new_id, "album_id": album_id, "image": "", "video_url": "", "caption": "", "caption_en": "", "sort_order": count + 1, **photo}
+            ids.append(new_id)
+        return ids
+
+    def get_photo(self, album_id, photo_id):
+        row = self.photos.get(photo_id)
+        return dict(row) if row and row["album_id"] == album_id else None
+
+    def update_photo(self, album_id, photo_id, data):
+        row = self.get_photo(album_id, photo_id)
+        if not row or not data:
+            return False
+        position = data.pop("sort_order", None)
+        self.photos[photo_id].update(data)
+        if position is not None:
+            order = [p["id"] for p in sorted((p for p in self.photos.values() if p["album_id"] == album_id), key=lambda p: p["sort_order"]) if p["id"] != photo_id]
+            order.insert(max(0, min(len(order), position - 1)), photo_id)
+            for number, pid in enumerate(order, start=1):
+                self.photos[pid]["sort_order"] = number
+        return True
+
+    def delete_photo(self, album_id, photo_id):
+        row = self.get_photo(album_id, photo_id)
+        if row:
+            self.photos.pop(photo_id)
+            if self.albums[album_id].get("cover_id") == photo_id:
+                self.albums[album_id]["cover_id"] = None
+            for number, p in enumerate(sorted((p for p in self.photos.values() if p["album_id"] == album_id), key=lambda p: p["sort_order"]), start=1):
+                p["sort_order"] = number
+        return row
 
     # ---- ads
     def get_ads(self, limit=None):
@@ -305,6 +383,7 @@ def db(monkeypatch):
     for name in ("get_articles", "get_article", "get_article_by_slug", "create_article", "update_article", "toggle_placement", "delete_article", "count_click",
                  "get_weekly_editions", "get_weekly_edition", "create_weekly_edition", "delete_weekly_edition",
                  "get_videos", "get_video", "get_video_by_slug", "create_video", "update_video", "delete_video", "upload_in_use",
+                 "get_albums", "get_album", "get_album_by_slug", "create_album", "update_album", "delete_album", "add_photos", "get_photo", "update_photo", "delete_photo",
                  "get_ads", "get_ad", "create_ad", "update_ad", "delete_ad",
                  "login_locked_for", "login_failed", "login_succeeded", "has_comments", "sign_in_commenter", "get_commenter", "save_email_code", "check_email_code", "get_comments", "add_comment", "vote_comment", "report_comment", "admin_comments", "delete_comment"):
         monkeypatch.setattr(database, name, getattr(fake, name))
@@ -312,6 +391,7 @@ def db(monkeypatch):
     monkeypatch.setattr(database, "has_english", lambda: True)
     monkeypatch.setattr(database, "publish_videos_file", lambda: False)
     monkeypatch.setattr(database, "publish_ads_file", lambda: False)
+    monkeypatch.setattr(database, "publish_gallery_file", lambda: False)
     monkeypatch.setattr(database, "get_stats", lambda: {"total_articles": len(fake.articles)})
     monkeypatch.setattr(database, "settle_if_unplaced", lambda article_id, before: False)     # (it reads the real table)
     return fake

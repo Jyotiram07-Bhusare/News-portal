@@ -58,6 +58,14 @@
       mr: ["रिव्ह्यू", "लोकमंगल न्यूज पोर्टलवरील वाचकांनी सर्वाधिक वाचलेल्या बातम्या व ब्लॉग्स."],
       en: ["Reviews", "The news and blogs readers open the most on Lokmangal News Portal."],
     },
+    gallery: {
+      mr: ["फोटो गॅलरी", "लोकमंगल फाउंडेशनच्या कार्यक्रमांचे फोटो - प्रत्येक कार्यक्रमाचा स्वतंत्र अल्बम."],
+      en: ["Photo Gallery", "Photos of the Lokmangal Foundation's events - one album for every event."],
+    },
+    videos: {
+      mr: ["व्हिडिओ गॅलरी", "लोकमंगल फाउंडेशनच्या कार्यक्रमांचे व उपक्रमांचे व्हिडिओ."],
+      en: ["Video Gallery", "Videos of the Lokmangal Foundation's events and initiatives."],
+    },
     weekly: {
       mr: ["लोकमंगल साप्ताहिक आवृत्ती - PDF ई-पेपर", "लोकमंगल साप्ताहिकाचे सर्व अंक ऑनलाइन वाचा आणि PDF म्हणून मोफत डाउनलोड करा."],
       en: ["Lokmangal Weekly Edition - PDF E-Paper", "Read every issue of the Lokmangal weekly online and download it free as a PDF."],
@@ -219,6 +227,19 @@
       return {
         title: `${name} | ${SITE[lang]}`, description: summary, image, type: "article", published: ld.datePublished, modified: "", section: SECTIONS.weekly[lang][0],
         structured: [ld, breadcrumb([[SITE[lang], ""], [SECTIONS.weekly[lang][0], view.sectionPath || "?cat=weekly"], [name, view.path]])],
+      };
+    }
+    if (view.kind === "album" && view.album) {
+      const title = String(view.album.title || "").trim() || SECTIONS.gallery[lang][0];
+      const summary = summaryOf(view.album.description, "") || SECTIONS.gallery[lang][1];
+      const image = previewImage(view.album.image);
+      const url = ORIGIN + "/" + view.path;
+      return {
+        title: `${title} | ${SITE[lang]}`, description: summary, image, type: "website",
+        structured: [
+          { "@context": "https://schema.org", "@type": "ImageGallery", name: title, description: summary, url, inLanguage: lang, image: [image], publisher: publisher(lang) },
+          breadcrumb([[SITE[lang], ""], [SECTIONS.gallery[lang][0], view.sectionPath || "?cat=gallery"], [title, view.path]]),
+        ],
       };
     }
     if (view.kind === "tag" && view.tag) {

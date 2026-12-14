@@ -190,6 +190,21 @@
           <div class="nav-item" data-nav="review">
             <a href="?cat=review" data-route="cat-review" class="nav-link" onclick="setCategoryFilter('review')">रिव्ह्यू</a>
           </div>
+
+          <!-- 6. Gallery (Dropdown: Photos = an album per event, Videos) - js/gallery.js -->
+          <div class="nav-item has-dropdown" data-nav="gallery">
+            <a href="javascript:void(0)" class="nav-link">
+              गॅलरी <i class="fa-solid fa-chevron-down dropdown-caret"></i>
+            </a>
+            <div class="dropdown-menu">
+              <a href="?cat=gallery" data-route="gallery" class="dropdown-link">
+                <i class="fa-regular fa-images" style="color:var(--accent-green)"></i> फोटो
+              </a>
+              <a href="?cat=videos" data-route="videos" class="dropdown-link">
+                <i class="fa-solid fa-film" style="color:var(--main-color)"></i> व्हिडिओ
+              </a>
+            </div>
+          </div>
         </nav>
 
         <!-- Right: Theme Switch + Search -->
@@ -231,6 +246,7 @@
         <button type="button" class="chip" data-cat="samajik" onclick="setCategoryFilter('samajik')">सामाजिक</button>
         <button type="button" class="chip" data-cat="rajkiy" onclick="setCategoryFilter('rajkiy')">राजकीय</button>
         <button type="button" class="chip" data-cat="blogs" onclick="setCategoryFilter('blogs')">ब्लॉग्स</button>
+        <button type="button" class="chip" data-cat="gallery" onclick="navigate('gallery')">गॅलरी</button>
       </div>
     </nav>
   </div>
@@ -583,6 +599,20 @@
     </div>
   </div>
 
+  <!-- Photo viewer of the Gallery (js/gallery.js): just the photo that was tapped (and a close button); arrows / swipe / the arrow keys for the others -->
+  <div class="modal-overlay" id="photo-viewer-modal" role="dialog" aria-modal="true" aria-label="फोटो">
+    <div class="modal-card modal-card--photo">
+      <div class="modal-header-bar">
+        <button class="modal-close-icon" onclick="closeModals()" aria-label="बंद करा">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="photo-viewer-body" id="photo-viewer-body">
+        <!-- Injected by JS -->
+      </div>
+    </div>
+  </div>
+
   <!-- Slide-Out Drawer (Exact Xapify Popular Items Matching Image 2) -->
   <div class="drawer-overlay" id="drawer-overlay"></div>
   <aside class="mobile-drawer" id="mobile-drawer" aria-label="मेनू">
@@ -644,6 +674,22 @@
         <i class="fa-solid fa-star lead"></i><span>रिव्ह्यू</span>
       </button>
 
+      <div class="drawer-nav-group" id="drawer-gallery-group">
+        <button type="button" class="drawer-nav-link drawer-nav-toggle" id="drawer-gallery-toggle" aria-expanded="false"
+          aria-controls="drawer-gallery-sub">
+          <i class="fa-regular fa-images lead"></i><span>गॅलरी</span>
+          <i class="fa-solid fa-chevron-down drawer-caret"></i>
+        </button>
+        <div class="drawer-subnav" id="drawer-gallery-sub">
+          <button type="button" class="drawer-nav-link sub" data-cat="gallery" onclick="navigate('gallery')">
+            <i class="fa-regular fa-image lead" style="color:var(--accent-green)"></i><span>फोटो</span>
+          </button>
+          <button type="button" class="drawer-nav-link sub" data-cat="videos" onclick="navigate('videos')">
+            <i class="fa-solid fa-film lead" style="color:var(--main-color)"></i><span>व्हिडिओ</span>
+          </button>
+        </div>
+      </div>
+
     </nav>
 
     <!-- Popular Items Section (Matching Image 2) -->
@@ -669,9 +715,11 @@
   <script src="js/content-en.js"></script>
   <script src="js/videos-data.js"></script>
   <script src="js/ads-data.js"></script>
+  <script src="js/gallery-data.js"></script>
   <script src="js/articles-data.js"></script>
   <script src="js/settings-data.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/gallery.js"></script>
 </body>
 
 </html>

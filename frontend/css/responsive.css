@@ -1998,3 +1998,59 @@ button:focus-visible,
     padding: 0 10px;
   }
 }
+
+
+/* ---- Gallery on phones (js/gallery.js) ---------------------------------------------------------------------------------------------- */
+@media (max-width: 600px) {
+  .gallery-title {
+    font-size: 22px;
+  }
+
+  .gallery-grid {
+    grid-template-columns: minmax(0, 1fr);              /* an album / a video: one card per row */
+    gap: 16px;
+  }
+
+  .gallery-grid.gallery-photos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));   /* the photos of an album: two per row */
+    gap: 12px;
+  }
+
+  .gallery-photo figcaption {
+    font-size: 12.5px;
+  }
+
+  /* the photo viewer fills the phone's screen: just the photo on a dark ground (pull the bar down, or the close button, to leave) */
+  #photo-viewer-modal .modal-card--photo {
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+  }
+
+  #photo-viewer-modal .modal-header-bar {
+    min-height: 52px;
+    border-radius: 0;
+  }
+
+  #photo-viewer-modal .photo-viewer-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .photo-viewer-stage {
+    background: transparent;
+  }
+
+  .photo-viewer-stage img {
+    max-height: 80vh;
+    max-height: 80dvh;
+  }
+
+  .photo-viewer-nav {
+    width: 40px;
+    height: 40px;
+    margin-top: -20px;
+  }
+}

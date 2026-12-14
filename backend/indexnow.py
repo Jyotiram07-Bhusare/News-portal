@@ -2,7 +2,7 @@
 what one of them receives). Google does not take IndexNow: it reads the sitemaps, which are made fresh from the database (/sitemap.xml and, for
 Google News, /news-sitemap.xml).
 
-Called by app.py after the Admin Panel saves or deletes a news / blog / weekly issue / video - nothing has to be done by hand. Only the live server sends
+Called by app.py after the Admin Panel saves or deletes a news / blog / weekly issue / video / gallery album - nothing has to be done by hand. Only the live server sends
 (config.INDEXNOW_KEY is set there, a development PC sends nothing). It runs in the background: saving a story never waits for it or fails because
 of it.
 """
@@ -63,6 +63,15 @@ def video_changed(*rows: Optional[Dict[str, Any]]) -> List[str]:
     site = config.SITE_URL
     urls = [f"{site}/{seo.video_path(row)}" for row in rows if row and seo.video_path(row)]
     return submit(urls + [site + "/"]) if urls else []
+
+
+def album_changed(album: Optional[Dict[str, Any]]) -> List[str]:
+    """A gallery album's own page and the Gallery page that lists it."""
+    if not enabled():
+        return []
+    site = config.SITE_URL
+    page = seo.album_path(album) if album else ""
+    return submit(([f"{site}/{page}"] if page else []) + [f"{site}/{seo.section_path('gallery')}"])
 
 
 def _send(urls: List[str]) -> None:

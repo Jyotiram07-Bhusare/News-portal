@@ -73,6 +73,11 @@
           <span>जाहिरात (Advertisements)</span>
           <span class="nav-badge" id="sidebar-ads-count">…</span>
         </a>
+        <a href="#gallery" class="nav-item" data-tab="tab-gallery">
+          <i class="fa-regular fa-images"></i>
+          <span>गॅलरी (Gallery)</span>
+          <span class="nav-badge" id="sidebar-gallery-count">…</span>
+        </a>
         <a href="#comments" class="nav-item" data-tab="tab-comments">
           <i class="fa-regular fa-comments"></i>
           <span>प्रतिक्रिया (Comments)</span>
@@ -407,6 +412,42 @@
                   </tr>
                 </thead>
                 <tbody id="ads-table-body">
+                  <tr><td colspan="6" style="text-align: center; padding: 30px;">लोड होत आहे...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================================== -->
+        <!-- TAB: GALLERY (an album per event, with photos -> the website's header menu "गॅलरी") -->
+        <!-- ============================================== -->
+        <section class="admin-tab" id="tab-gallery">
+          <div class="tab-toolbar">
+            <div class="toolbar-left">
+              <h2 class="tab-title">गॅलरी — अल्बम व फोटो व्यवस्थापन</h2>
+            </div>
+            <div class="toolbar-right">
+              <button class="btn btn-primary" onclick="openNewAlbumModal()">
+                <i class="fa-regular fa-images"></i> नवीन अल्बम तयार करा
+              </button>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <div class="table-responsive">
+              <table class="data-table" id="gallery-table">
+                <thead>
+                  <tr>
+                    <th style="width: 90px;">कव्हर</th>
+                    <th>अल्बम (कार्यक्रम)</th>
+                    <th style="width: 110px;">प्रकार</th>
+                    <th style="width: 110px;">संख्या</th>
+                    <th style="width: 150px;">कार्यक्रमाची तारीख</th>
+                    <th style="width: 150px; text-align: center;">कृती</th>
+                  </tr>
+                </thead>
+                <tbody id="gallery-table-body">
                   <tr><td colspan="6" style="text-align: center; padding: 30px;">लोड होत आहे...</td></tr>
                 </tbody>
               </table>
@@ -956,6 +997,99 @@
   </div>
 
   <!-- ========================================================= -->
+  <!-- MODAL: GALLERY ALBUM (its name / date / text, and its photos each with its own text) -->
+  <!-- ========================================================= -->
+  <div class="admin-modal-backdrop" id="album-modal">
+    <div class="admin-modal modal-large">
+      <div class="modal-header">
+        <h3 id="album-modal-title"><i class="fa-regular fa-images"></i> नवीन अल्बम तयार करा</h3>
+        <button class="modal-close-btn" onclick="closeAlbumModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="album-form" onsubmit="handleAlbumFormSubmit(event)">
+          <!-- Photo album or video album: chosen when the album is made, then fixed -->
+          <div class="form-group" id="album-type-group">
+            <label>अल्बमचा प्रकार <span class="req">*</span></label>
+            <div class="ad-type-switch" role="group" aria-label="अल्बमचा प्रकार">
+              <button type="button" class="ad-type-opt active" data-kind="photo" aria-pressed="true" onclick="setAlbumKind('photo')"><i class="fa-regular fa-images"></i> <span>फोटो अल्बम</span></button>
+              <button type="button" class="ad-type-opt" data-kind="video" aria-pressed="false" onclick="setAlbumKind('video')"><i class="fa-solid fa-film"></i> <span>व्हिडिओ अल्बम</span></button>
+            </div>
+            <small class="form-hint" id="album-type-note" hidden>अल्बम तयार झाल्यावर त्याचा प्रकार बदलता येत नाही.</small>
+          </div>
+
+          <div class="lang-tabs" role="tablist" aria-label="भाषा / Language">
+            <button type="button" class="lang-tab active" role="tab" aria-selected="true" data-lang="mr" onclick="setFormLang('album-modal', 'mr')">मराठी <i class="lang-dot on"></i></button>
+            <button type="button" class="lang-tab" role="tab" aria-selected="false" data-lang="en" onclick="setFormLang('album-modal', 'en')">English <i class="lang-dot"></i></button>
+          </div>
+
+          <div class="form-group" data-lang-field="mr">
+            <label for="form-album-title">अल्बमचे नाव (कार्यक्रम) <span class="req">*</span></label>
+            <input type="text" id="form-album-title" required maxlength="300" class="form-control" placeholder="उदा. शिवजयंती सोहळा २०२६">
+          </div>
+          <div class="form-group" data-lang-field="en" hidden>
+            <label for="form-album-title-en">Album name (English)</label>
+            <input type="text" id="form-album-title-en" maxlength="300" class="form-control" placeholder="e.g. Shivjayanti Celebration 2026" data-no-i18n>
+          </div>
+
+          <div class="form-group" data-lang-field="mr">
+            <label for="form-album-caption">अल्बमखालील वर्णन (२-३ ओळी)</label>
+            <textarea id="form-album-caption" rows="3" maxlength="600" class="form-control" placeholder="या कार्यक्रमाबद्दल २-३ ओळी लिहा (पर्यायी)"></textarea>
+          </div>
+          <div class="form-group" data-lang-field="en" hidden>
+            <label for="form-album-caption-en">Text under the album (2-3 lines, English)</label>
+            <textarea id="form-album-caption-en" rows="3" maxlength="600" class="form-control" placeholder="2-3 lines about this event (optional)" data-no-i18n></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="form-album-date">कार्यक्रमाची तारीख</label>
+            <input type="date" id="form-album-date" class="form-control">
+          </div>
+
+          <div class="form-group">
+            <label><span id="album-items-label">फोटो</span> (<span id="album-photos-count" data-no-i18n>0</span>)</label>
+            <div id="album-pane-photo">
+              <div class="file-drop-area video-drop-area" id="album-drop" tabindex="0" role="button" onclick="document.getElementById('album-files').click()">
+                <i class="fa-regular fa-images drop-icon"></i>
+                <span>फोटो निवडा किंवा ड्रॅग करा (एकाच वेळी अनेक)</span>
+                <small>PNG, JPG, WebP किंवा GIF • मोठे फोटो आपोआप लहान केले जातात • "अल्बम जतन करा" दाबल्यावर अपलोड होतात</small>
+              </div>
+              <input type="file" id="album-files" multiple accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif" style="display:none;" onchange="handleAlbumFilesChosen(this)">
+            </div>
+            <div id="album-pane-video" hidden>
+              <div class="album-link-row">
+                <input type="text" id="album-video-link" class="form-control" inputmode="url" autocomplete="off" placeholder="YouTube लिंक किंवा .mp4 / .webm ची थेट लिंक येथे paste करा" data-no-i18n>
+                <button type="button" class="btn btn-outline" onclick="addAlbumVideoLink()"><i class="fa-solid fa-plus"></i> <span>जोडा</span></button>
+              </div>
+              <div class="file-drop-area video-drop-area" id="album-video-drop" tabindex="0" role="button" onclick="document.getElementById('album-video-files').click()">
+                <i class="fa-solid fa-film drop-icon"></i>
+                <span>किंवा व्हिडिओ फाईल निवडा / ड्रॅग करा</span>
+                <small id="album-video-limit">MP4 किंवा WebM • कमाल मर्यादा २०० MB</small>
+              </div>
+              <input type="file" id="album-video-files" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.mp4,.m4v,.mov,.webm,.ogv" style="display:none;" onchange="handleAlbumVideoFilesChosen(this)">
+            </div>
+            <div class="album-photos" id="album-photos" hidden></div>
+          </div>
+
+          <div class="video-upload-progress" id="album-progress" role="status" aria-live="polite" hidden>
+            <div class="video-progress-track"><div class="video-progress-bar" id="album-progress-bar"></div></div>
+            <div class="video-progress-line">
+              <span id="album-progress-label">अपलोड होत आहे...</span>
+              <span id="album-progress-pct" data-no-i18n></span>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" onclick="closeAlbumModal()">रद्द करा</button>
+            <button type="submit" class="btn btn-primary" id="btn-save-album">
+              <i class="fa-solid fa-cloud-arrow-up"></i> अल्बम जतन करा
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
   <!-- MODAL: ARTICLE PREVIEW -->
   <!-- ========================================================= -->
   <div class="admin-modal-backdrop" id="preview-modal">
@@ -1022,6 +1156,7 @@
   <script src="/admin/admin.js"></script>
   <script src="/admin/admin-videos.js"></script>
   <script src="/admin/admin-ads.js"></script>
+  <script src="/admin/admin-gallery.js"></script>
   <script src="/admin/admin-settings.js"></script>
   <script src="/admin/admin-comments.js"></script>
 </body>

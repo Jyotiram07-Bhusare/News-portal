@@ -1537,6 +1537,247 @@ def publish_videos_file() -> bool:
         "// The website shows these videos where it has no backend (a static host); with a backend it asks /api/videos instead.\n")
 
 
+# -------------------------------------------------------------
+# Gallery (Admin Panel > Gallery -> the website's Gallery: an album per event, with photos and 2-3 lines of text under each)
+# -------------------------------------------------------------
+_gallery_state = {"ok": False}
+_gallery_lock = threading.Lock()
+ALBUM_TEXT = ("title", "title_en", "caption", "caption_en")
+PHOTO_TEXT = ("image", "video_url", "caption", "caption_en")        # (a video album's item: its picture and its video)
+ALBUM_KINDS = ("photo", "video")
+# Columns that came after the first version of the two tables (a development PC that made the tables earlier gets them here, the server from init_db.py)
+GALLERY_COLUMNS = {
+    "albums": (("kind", "VARCHAR(10) NOT NULL DEFAULT 'photo'"),),
+    "album_photos": (("video_url", "VARCHAR(1000) NOT NULL DEFAULT ''"),),
+}
+
+
+def ensure_gallery_tables() -> None:
+    """`albums` and `album_photos` are created here the first time the gallery is used (CREATE TABLE IF NOT EXISTS from schema.sql: nothing that exists
+    is touched). `python init_db.py` creates them too, so the web application's MySQL user needs no CREATE right in production."""
+    if _gallery_state["ok"]:
+        return
+    with _gallery_lock:
+        if _gallery_state["ok"]:
+            return
+        with connection() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = %s AND TABLE_NAME IN ('albums', 'album_photos')", (config.DB_NAME,))
+            have = {r["TABLE_NAME"] for r in cur.fetchall()}
+            for statement in schema_statements():
+                found = re.match(r"CREATE TABLE IF NOT EXISTS\s+(albums|album_photos)\b", statement, re.I)
+                if found and found.group(1) not in have:
+                    cur.execute(statement)
+            for table, columns in GALLERY_COLUMNS.items():
+                cur.execute("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s", (config.DB_NAME, table))
+                present = {r["COLUMN_NAME"] for r in cur.fetchall()}
+                for name, ddl in columns:
+                    if name not in present:
+                        try:
+                            cur.execute(f"ALTER TABLE `{table}` ADD COLUMN `{name}` {ddl}")
+                        except pymysql.err.OperationalError as e:
+                            if not (e.args and e.args[0] == 1060):                  # 1060 = the column exists already (another process was first)
+                                raise
+        _gallery_state["ok"] = True
+
+
+def _album_row(row: Dict[str, Any]) -> Dict[str, Any]:
+    album = _row(row)
+    album["kind"] = album.get("kind") or "photo"
+    album["event_date"] = album["event_date"].isoformat() if album.get("event_date") else ""     # (a DATE: 'YYYY-MM-DD', "" = none)
+    return album
+
+
+def _with_photos(cur, albums: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Every album with its `photos` (in their order), `photos_count` and `cover` (the picture chosen for it, else its first photo, else "")."""
+    if not albums:
+        return albums
+    ids = [a["id"] for a in albums]
+    cur.execute(f"SELECT * FROM album_photos WHERE album_id IN ({', '.join(['%s'] * len(ids))}) ORDER BY album_id, (sort_order IS NULL), sort_order, id", ids)
+    photos: Dict[int, List[Dict[str, Any]]] = {i: [] for i in ids}
+    for row in cur.fetchall():
+        photos[row["album_id"]].append(_row(row))
+    for album in albums:
+        album["photos"] = photos[album["id"]]
+        album["photos_count"] = len(album["photos"])
+        chosen = next((p for p in album["photos"] if p["id"] == album.get("cover_id")), None) or (album["photos"][0] if album["photos"] else None)
+        album["cover"] = chosen["image"] if chosen else ""
+    return albums
+
+
+def get_albums() -> List[Dict[str, Any]]:
+    """All albums, the newest event first (an album without a date after the others, newest first), each with its photos."""
+    ensure_gallery_tables()
+    with connection() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM albums ORDER BY (event_date IS NULL), event_date DESC, id DESC")
+        return _with_photos(cur, [_album_row(r) for r in cur.fetchall()])
+
+
+def _one_album(where: str, value: Any) -> Optional[Dict[str, Any]]:
+    ensure_gallery_tables()
+    with connection() as conn:
+        cur = conn.cursor()
+        cur.execute(f"SELECT * FROM albums WHERE {where} LIMIT 1", (value,))
+        row = cur.fetchone()
+        return _with_photos(cur, [_album_row(row)])[0] if row else None
+
+
+def get_album(album_id: int) -> Optional[Dict[str, Any]]:
+    return _one_album("id = %s", album_id)
+
+
+def get_album_by_slug(slug: str) -> Optional[Dict[str, Any]]:
+    return _one_album("slug = %s", slug)
+
+
+def create_album(data: Dict[str, Any]) -> int:
+    ensure_gallery_tables()
+    with connection() as conn:
+        cur = conn.cursor()
+        kind = data.get("kind") if data.get("kind") in ALBUM_KINDS else "photo"
+        cur.execute("INSERT INTO albums (title, title_en, caption, caption_en, event_date, kind) VALUES (%s, %s, %s, %s, %s, %s)",
+                    (*(_text(data, c) for c in ALBUM_TEXT), _text(data, "event_date") or None, kind))
+        new_id = cur.lastrowid
+        words = _free_slug(cur, slugs.make(data.get("title_en"), data.get("title"), "album"), new_id, table="albums")
+        cur.execute("UPDATE albums SET slug = %s WHERE id = %s", (words, new_id))
+        return new_id
+
+
+def update_album(album_id: int, data: Dict[str, Any]) -> bool:
+    """Change the fields that came with the request. A cover must be a photo of this album (ValueError otherwise)."""
+    ensure_gallery_tables()
+    fields: List[str] = []
+    values: List[Any] = []
+    for key in ALBUM_TEXT:
+        if key in data:
+            fields.append(f"`{key}` = %s")
+            values.append(_text(data, key))
+    if "event_date" in data:
+        fields.append("`event_date` = %s")
+        values.append(_text(data, "event_date") or None)
+    if "cover_id" in data:
+        fields.append("`cover_id` = %s")
+        values.append(data["cover_id"])
+    if not fields:
+        return False
+    with connection() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM albums WHERE id = %s", (album_id,))
+        if cur.fetchone() is None:
+            return False
+        if data.get("cover_id") is not None:
+            cur.execute("SELECT id FROM album_photos WHERE id = %s AND album_id = %s", (data["cover_id"], album_id))
+            if cur.fetchone() is None:
+                raise ValueError("The cover must be a photo of this album")
+        cur.execute(f"UPDATE albums SET {', '.join(fields)} WHERE id = %s", values + [album_id])
+        return True
+
+
+def delete_album(album_id: int) -> Optional[Dict[str, Any]]:
+    """Remove the album and its photos; returns it with its photos (the caller deletes the files), or None when there is no such album."""
+    album = get_album(album_id)
+    if album is None:
+        return None
+    with connection() as conn:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM album_photos WHERE album_id = %s", (album_id,))
+        cur.execute("DELETE FROM albums WHERE id = %s", (album_id,))
+    return album
+
+
+def _renumber_photos(cur, album_id: int, move_id: Optional[int] = None, position: Optional[int] = None) -> None:
+    """The photos of one album numbered 1..N (`move_id` is first put at `position`; a number beyond the end = the last place)."""
+    cur.execute("SELECT id FROM album_photos WHERE album_id = %s ORDER BY (sort_order IS NULL), sort_order, id", (album_id,))
+    ids = [r["id"] for r in cur.fetchall()]
+    if move_id is not None and move_id in ids:
+        ids.remove(move_id)
+        ids.insert(max(0, min(len(ids), (position or 1) - 1)), move_id)
+    for number, photo_id in enumerate(ids, start=1):
+        cur.execute("UPDATE album_photos SET sort_order = %s WHERE id = %s AND (sort_order IS NULL OR sort_order != %s)", (number, photo_id, number))
+
+
+def add_photos(album_id: int, photos: List[Dict[str, Any]]) -> Optional[List[int]]:
+    """Put photos at the end of an album. Returns their ids, or None when there is no such album."""
+    ensure_gallery_tables()
+    with connection() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM albums WHERE id = %s", (album_id,))
+        if cur.fetchone() is None:
+            return None
+        cur.execute("SELECT COALESCE(MAX(sort_order), 0) AS last FROM album_photos WHERE album_id = %s", (album_id,))
+        last = int(cur.fetchone()["last"])
+        ids = []
+        for number, photo in enumerate(photos, start=last + 1):
+            cur.execute("INSERT INTO album_photos (album_id, image, video_url, caption, caption_en, sort_order) VALUES (%s, %s, %s, %s, %s, %s)",
+                        (album_id, *(_text(photo, c) for c in PHOTO_TEXT), number))
+            ids.append(cur.lastrowid)
+        return ids
+
+
+def get_photo(album_id: int, photo_id: int) -> Optional[Dict[str, Any]]:
+    ensure_gallery_tables()
+    with connection() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM album_photos WHERE id = %s AND album_id = %s", (photo_id, album_id))
+        return _row(cur.fetchone())
+
+
+def update_photo(album_id: int, photo_id: int, data: Dict[str, Any]) -> bool:
+    """Change a photo's caption(s), picture or place in its album (the others move over)."""
+    ensure_gallery_tables()
+    fields: List[str] = []
+    values: List[Any] = []
+    for key in PHOTO_TEXT:
+        if key in data:
+            fields.append(f"`{key}` = %s")
+            values.append(_text(data, key))
+    position = data.get("sort_order")
+    if not fields and position is None:
+        return False
+    with connection() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM album_photos WHERE id = %s AND album_id = %s", (photo_id, album_id))
+        if cur.fetchone() is None:
+            return False
+        if fields:
+            cur.execute(f"UPDATE album_photos SET {', '.join(fields)} WHERE id = %s", values + [photo_id])
+        if position is not None:
+            _renumber_photos(cur, album_id, photo_id, int(position))
+        return True
+
+
+def delete_photo(album_id: int, photo_id: int) -> Optional[Dict[str, Any]]:
+    """Remove one photo; returns its row (the caller deletes the file), or None when there is no such photo. An album's cover that it was is cleared."""
+    ensure_gallery_tables()
+    with connection() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM album_photos WHERE id = %s AND album_id = %s", (photo_id, album_id))
+        row = _row(cur.fetchone())
+        if row is None:
+            return None
+        cur.execute("DELETE FROM album_photos WHERE id = %s", (photo_id,))
+        cur.execute("UPDATE albums SET cover_id = NULL WHERE id = %s AND cover_id = %s", (album_id, photo_id))
+        _renumber_photos(cur, album_id)
+        return row
+
+
+GALLERY_DATA_ALBUM = ("id", "slug", "kind", "title", "title_en", "caption", "caption_en", "event_date", "cover", "photos_count", "created_at")
+GALLERY_DATA_PHOTO = ("id", "image", "video_url", "caption", "caption_en", "sort_order")
+
+
+def publish_gallery_file() -> bool:
+    """Keep frontend/js/gallery-data.js equal to the albums (the website shows the gallery from it where it has no backend - a static host; with a
+    backend it asks /api/albums instead). Only when PUBLISH_VIDEOS_FILE is on (a development PC). Returns True when it was rewritten."""
+    if not config.PUBLISH_VIDEOS_FILE:
+        return False
+    rows = [{**{k: a.get(k) for k in GALLERY_DATA_ALBUM}, "photos": [{k: p.get(k) for k in GALLERY_DATA_PHOTO} for p in a["photos"]]} for a in get_albums()]
+    return _write_js_data(
+        "gallery-data.js", "window.GALLERY_DATA", rows,
+        "// Written by the backend (Admin Panel > Gallery) after every change - do not edit by hand.\n"
+        "// The website shows these albums where it has no backend (a static host); with a backend it asks /api/albums instead.\n")
+
+
 def _write_js_data(filename: str, variable: str, rows: Any, header: str) -> bool:
     """Write frontend/js/<filename> = `variable = rows;` (rows: a list, or one dict; only when the text changed). True when it was rewritten."""
     text = header + variable + " = " + json.dumps(rows, ensure_ascii=False, indent=2) + ";\n"
@@ -1553,9 +1794,10 @@ def _write_js_data(filename: str, variable: str, rows: Any, header: str) -> bool
 
 
 def upload_in_use(url: str, except_video: Optional[int] = None, except_ad: Optional[int] = None) -> bool:
-    """True when a video or an ad (other than the one being changed) still points to this file / picture (then the file must stay)."""
+    """True when a video, an ad or a gallery photo (other than the one being changed) still points to this file / picture (then the file must stay)."""
     ensure_videos_table()
     ensure_ads_table()
+    ensure_gallery_tables()
     with connection() as conn:
         cur = conn.cursor()
         cur.execute("SELECT COUNT(*) AS n FROM videos WHERE (video_url = %s OR thumbnail = %s) AND id != %s",
@@ -1564,6 +1806,9 @@ def upload_in_use(url: str, except_video: Optional[int] = None, except_ad: Optio
             return True
         cur.execute("SELECT COUNT(*) AS n FROM ads WHERE (media_url = %s OR thumbnail = %s) AND id != %s",
                     (url, url, -1 if except_ad is None else except_ad))
+        if cur.fetchone()["n"]:
+            return True
+        cur.execute("SELECT COUNT(*) AS n FROM album_photos WHERE image = %s OR video_url = %s", (url, url))
         return cur.fetchone()["n"] > 0
 
 

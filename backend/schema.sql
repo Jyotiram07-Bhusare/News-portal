@@ -73,6 +73,35 @@ CREATE TABLE IF NOT EXISTS videos (
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- The website's Gallery (Admin Panel > Gallery): an album per event, with photos or videos. The texts below the items / the album are 2-3 lines of plain text.
+-- There is no FOREIGN KEY on purpose (the MySQL user that runs init_db.py on the server may not create them): database.delete_album removes the photos itself.
+CREATE TABLE IF NOT EXISTS albums (
+  id             INT UNSIGNED    NOT NULL AUTO_INCREMENT,
+  title          VARCHAR(300)    NOT NULL,
+  title_en       VARCHAR(300)    NOT NULL DEFAULT '',
+  kind           VARCHAR(10)     NOT NULL DEFAULT 'photo', -- photo | video: what its items are (the Gallery's Photos or Videos)
+  caption        TEXT            NULL,                     -- 2-3 lines under the album's name
+  caption_en     TEXT            NULL,
+  event_date     DATE            NULL,                     -- the day of the event: the albums are listed newest event first
+  cover_id       INT UNSIGNED    NULL,                     -- the photo shown for the album (album_photos.id), NULL = its first photo
+  slug           VARCHAR(190)    NULL,                     -- the words of its own address (/gallery/<slug>): made when it is created, never changed by an edit
+  created_at     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS album_photos (
+  id             INT UNSIGNED    NOT NULL AUTO_INCREMENT,
+  album_id       INT UNSIGNED    NOT NULL,
+  image          VARCHAR(1000)   NOT NULL,                 -- assets/images/gallery-photo_*.jpg, saved by POST /api/upload/image (a video's picture in a video album)
+  video_url      VARCHAR(1000)   NOT NULL DEFAULT '',      -- an item of a video album: its video (a YouTube link, the link of a video file, or assets/videos/<file>)
+  caption        TEXT            NULL,                     -- 2-3 lines under the photo
+  caption_en     TEXT            NULL,
+  sort_order     INT             NULL,                     -- the place inside its album: 1 = first (the numbers are kept 1..N)
+  created_at     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_album_photos_album (album_id, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Ads of the website's "जाहिरात" widget (Admin Panel > Advertisements): a photo or a video, shown one after the other.
 -- Created (and filled with the three ads the website always had) by the backend itself the first time ads are used - init_db.py does not run this
 -- statement directly, it calls database.ensure_ads_table().
