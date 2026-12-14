@@ -92,6 +92,28 @@ def test_the_admin_makes_an_album_with_photos(client, admin, db):
     assert listed["count"] == 1 and listed["albums"][0]["photos"][1]["caption_en"] == "Speech" and "X-Robots-Tag" in client.get("/api/albums").headers
 
 
+def test_an_album_takes_a_hundred_photos_at_once_or_in_batches(client, admin, db):
+    one = lambda n: {"image": PHOTO.replace("abc", f"p{n:03d}"), "caption": f"फोटो {n}"}                 # noqa: E731
+    # 100 in one request (the limit), 101 are too many
+    album = client.post("/api/albums", headers=admin, json={"title": "मोठा अल्बम"}).get_json()["album"]
+    url = f"/api/albums/{album['id']}/photos"
+    assert client.post(url, headers=admin, json={"photos": [one(n) for n in range(1, 102)]}).status_code == 400
+    assert db.get_album(album["id"])["photos_count"] == 0                                                  # (a refused request puts nothing in)
+    added = client.post(url, headers=admin, json={"photos": [one(n) for n in range(1, 101)]})
+    assert added.status_code == 201
+    got = added.get_json()["album"]
+    assert got["photos_count"] == 100 and [p["sort_order"] for p in got["photos"]] == list(range(1, 101))
+    assert [p["caption"] for p in got["photos"]] == [f"फोटो {n}" for n in range(1, 101)]
+    # the Admin Panel sends them 20 at a time: the same album, the same order
+    other = client.post("/api/albums", headers=admin, json={"title": "वीस वीस"}).get_json()["album"]
+    for start in range(0, 100, 20):
+        batch = client.post(f"/api/albums/{other['id']}/photos", headers=admin, json={"photos": [one(n) for n in range(start + 1, start + 21)]})
+        assert batch.status_code == 201 and batch.get_json()["album"]["photos_count"] == start + 20
+    same = db.get_album(other["id"])
+    assert [p["caption"] for p in same["photos"]] == [f"फोटो {n}" for n in range(1, 101)] and [p["sort_order"] for p in same["photos"]] == list(range(1, 101))
+    assert same["cover"] == one(1)["image"]                                                                # (the first photo until another is chosen)
+
+
 def test_a_photo_is_changed_moved_made_the_cover_and_deleted(client, admin, db):
     album = client.post("/api/albums", headers=admin, json={"title": "अल्बम"}).get_json()["album"]
     client.post(f"/api/albums/{album['id']}/photos", headers=admin, json={"photos": [{"image": PHOTO.replace("abc", n), "caption": n} for n in ("one", "two", "three")]})

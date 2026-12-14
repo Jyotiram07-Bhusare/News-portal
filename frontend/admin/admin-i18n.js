@@ -257,7 +257,7 @@
     E("सर्व्हर त्रुटी: अल्बम जतन होऊ शकला नाही.", "Server error: the album could not be saved."),
     E("सर्व्हर त्रुटी: अल्बम हटवता आला नाही.", "Server error: the album could not be deleted."),
     E("काही फोटो अपलोड झाले नाहीत — ते फॉर्ममध्येच आहेत. पुन्हा \"अल्बम जतन करा\" दाबा.", "Some photos were not uploaded - they are still in the form. Press \"Save album\" again."),
-    E("एका अल्बममध्ये एकावेळी जास्तीत जास्त ६० फोटो.", "At most 60 photos in one album at a time."),
+    E("फोटो तयार होत आहेत — थोडे थांबा.", "The photos are being made ready - wait a moment."),
     // ---- tags (admin-tags.js)
     E("टॅग (विषय)", "Tags (topics)"),
     E("टॅग लिहा किंवा अनेक #टॅग पेस्ट करा", "Type a tag, or paste many #tags"),
@@ -512,7 +512,14 @@
     ["{x} — सध्याची फाईल (बदलायची असेल तरच नवीन PDF निवडा)", "{x} — the current file (choose a new PDF only if you want to change it)"],
     ["MP4 किंवा WebM • कमाल मर्यादा {n} MB", "MP4 or WebM • maximum size {n} MB"],
     ["फाईल खूप मोठी आहे ({x}). कमाल मर्यादा {n} MB आहे.", "The file is too large ({x}). The maximum is {n} MB."],
-    ["फाईल खूप मोठी आहे. कमाल मर्यादा {n} MB आहे.", "File too large. The limit is {n} MB."]
+    ["फाईल खूप मोठी आहे. कमाल मर्यादा {n} MB आहे.", "File too large. The limit is {n} MB."],
+    ["एका अल्बममध्ये जास्तीत जास्त {n} फोटो. बाकीचे घेतले नाहीत.", "At most {n} photos in one album. The rest were not added."],
+    ["एका अल्बममध्ये जास्तीत जास्त {n} व्हिडिओ. बाकीचे घेतले नाहीत.", "At most {n} videos in one album. The rest were not added."],
+    ["फोटो तयार होत आहेत... {n} / {n2}", "Making the photos ready... {n} / {n2}"],
+    ["फोटो {n} / {n2} अपलोड होत आहे...", "Uploading photo {n} / {n2}..."],
+    ["फोटो {n} / {n2} पुन्हा पाठवत आहे...", "Sending photo {n} / {n2} again..."],
+    ["व्हिडिओ {n} / {n2} अपलोड होत आहे...", "Uploading video {n} / {n2}..."],
+    ["{n} फाईल फोटो म्हणून उघडता आली नाही (PNG, JPG, WebP किंवा GIF हवी).", "{n} file(s) could not be opened as a photo (PNG, JPG, WebP or GIF needed)."]
   ];
 
   // ------------------------------------------------------------------------------------------------ lookup tables

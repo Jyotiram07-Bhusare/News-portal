@@ -682,7 +682,7 @@ def discard_uploaded_ad_image():
 # -------------------------------------------------------------
 # REST API: Gallery (an album per event, with photos; a photo comes from POST /upload/image, its row from POST /albums/<id>/photos)
 # -------------------------------------------------------------
-GALLERY_PHOTOS_AT_ONCE = 60
+GALLERY_PHOTOS_AT_ONCE = 100                                    # (an album holds up to 100; the Admin Panel sends them 20 at a time)
 
 
 @api.get("/albums")
