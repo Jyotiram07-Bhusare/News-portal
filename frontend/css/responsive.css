@@ -2054,3 +2054,104 @@ button:focus-visible,
     margin-top: -20px;
   }
 }
+
+/* ==========================================================================
+   PHOTOS ARE SHOWN WHOLE - a photo of any shape is never cut.
+   The big photos (the story, the first story of Home, the large cards) take their own shape; a very tall one stops at the max-height.
+   The small ones (lists, grids, gallery) keep their tidy box and are fitted inside it.
+   Where a photo does not fill its box, a soft blurred copy of it fills the rest (.photo-backdrop, set by js/app.js).
+   Videos' pictures and the front pages of the weekly PDFs are not changed.
+   ========================================================================== */
+.main-featured-media,
+.view-home .main-featured-media,
+.single-post-media,
+.popular-card-large:not(.video-card-large) .popular-card-media {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto;
+}
+
+.main-featured-media img,
+.single-post-media img,
+.popular-card-large:not(.video-card-large) .popular-card-media img {
+  position: static;
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto 16 / 10;          /* the photo's own shape once it has loaded; 16:10 only keeps its place until then */
+  max-height: 640px;
+  object-fit: contain;
+}
+
+.popular-card-large:not(.video-card-large) .popular-card-media img {
+  max-height: 460px;                   /* (the narrow side column) */
+}
+
+.popular-card-large.news-featured .popular-card-media img {
+  max-height: 640px;                   /* (the first story of the Home list is in the wide middle column) */
+}
+
+.popular-sub-thumb:not(.video-sub-thumb) img,
+.secondary-post-item:not(.weekly-edition-item) .secondary-post-thumb img,
+.random-grid-thumb img,
+.related-post-thumb img,
+.weekly-mini-cover img,
+.view-gallery-albums .gallery-card-media img,
+.gallery-photo:not(.gallery-video-item) .gallery-photo-media img {
+  object-fit: contain;
+}
+
+.view-gallery-albums .gallery-card-media,
+.gallery-photo:not(.gallery-video-item) .gallery-photo-media {
+  aspect-ratio: 3 / 2;                 /* (the shape of most camera photos: they fill it exactly) */
+}
+
+/* no zoom under the mouse: it would cut the edges again */
+.main-featured-media:hover img,
+.popular-card-large:not(.video-card-large):hover .popular-card-media img,
+.popular-sub-item:hover .popular-sub-thumb:not(.video-sub-thumb) img,
+.secondary-post-item:not(.weekly-edition-item):hover .secondary-post-thumb img,
+.random-grid-item:hover .random-grid-thumb img,
+.related-post-card:hover .related-post-thumb img,
+.view-gallery-albums .gallery-card:hover .gallery-card-media img,
+.gallery-photo:not(.gallery-video-item) .gallery-photo-media:hover img {
+  transform: none;
+}
+
+.photo-backdrop {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.photo-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: -24px;
+  z-index: -1;
+  background: var(--photo) center / cover no-repeat;
+  filter: blur(18px) brightness(0.92);
+}
+
+@media (max-width: 600px) {
+  .single-post-media {
+    width: auto;                       /* (edge to edge: it stopped short of the right edge) */
+  }
+
+  .main-featured-media img,
+  .single-post-media img,
+  .popular-card-large:not(.video-card-large) .popular-card-media img,
+  .popular-card-large.news-featured .popular-card-media img {
+    max-height: 75vh;
+  }
+}
+
+@media (max-width: 980px) and (max-height: 520px) and (orientation: landscape) {
+  .main-featured-media img,
+  .single-post-media img,
+  .popular-card-large:not(.video-card-large) .popular-card-media img,
+  .popular-card-large.news-featured .popular-card-media img {
+    max-height: 70vh;
+  }
+}

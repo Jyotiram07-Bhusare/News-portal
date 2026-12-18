@@ -651,6 +651,24 @@ function thumbImg(url, alt, w) {
   return `<img src="${imgW(url, w)}" alt="${altText(alt)}" ${LAZY_IMG} />`;
 }
 
+// PHOTOS ARE SHOWN WHOLE (a photo of any shape is never cut: the last block of css/responsive.css). Where a photo does not fill its box, a soft
+// blurred copy of it fills the rest; this notes which photo that is. A video's picture and a PDF front page fill their box, so they are left out.
+const WHOLE_PHOTO_BOXES = [
+  ".main-featured-media", ".single-post-media", ".popular-card-large:not(.video-card-large) .popular-card-media",
+  ".popular-sub-thumb:not(.video-sub-thumb)", ".secondary-post-item:not(.weekly-edition-item) .secondary-post-thumb", ".random-grid-thumb",
+  ".related-post-thumb", ".view-gallery-albums .gallery-card-media", ".gallery-photo:not(.gallery-video-item) .gallery-photo-media"
+].join(", ");
+
+function fillBehindPhoto(img) {
+  const box = img && img.tagName === "IMG" && img.closest(WHOLE_PHOTO_BOXES);
+  const src = box && (img.currentSrc || img.src);
+  if (!src) return;
+  box.style.setProperty("--photo", `url("${src.replace(/["\\]/g, "\\$&")}")`);
+  box.classList.add("photo-backdrop");
+}
+document.addEventListener("load", (e) => fillBehindPhoto(e.target), true);        // (a photo's "load" does not bubble: it is caught on the way down)
+document.querySelectorAll("img").forEach((img) => { if (img.complete && img.naturalWidth) fillBehindPhoto(img); });
+
 // (a headline with a " in it must not end the alt="..." attribute)
 const altText = (alt) => String(alt == null ? "" : alt).replace(/"/g, "&quot;");
 

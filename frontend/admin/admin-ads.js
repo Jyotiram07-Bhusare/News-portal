@@ -265,7 +265,7 @@ async function handleAdImageChosen(input) {
 }
 
 // Opens the photo, and - when it is big - draws it smaller on a canvas and keeps that JPEG instead. null = the browser cannot open it.
-function prepareAdImage(file, ext) {
+function prepareAdImage(file, ext, maxSide = AD_IMAGE_MAX_SIDE, keepBytes = AD_IMAGE_KEEP_BYTES) {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -274,8 +274,8 @@ function prepareAdImage(file, ext) {
       const w = img.naturalWidth, h = img.naturalHeight;
       if (!w || !h) { resolve(null); return; }
       const same = { blob: file, ext, width: w, height: h, original: file.size, smaller: false };
-      if (ext === 'gif' || (Math.max(w, h) <= AD_IMAGE_MAX_SIDE && file.size <= AD_IMAGE_KEEP_BYTES)) { resolve(same); return; }
-      const k = Math.min(1, AD_IMAGE_MAX_SIDE / Math.max(w, h));
+      if (ext === 'gif' || (Math.max(w, h) <= maxSide && file.size <= keepBytes)) { resolve(same); return; }
+      const k = Math.min(1, maxSide / Math.max(w, h));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(w * k));
       canvas.height = Math.max(1, Math.round(h * k));

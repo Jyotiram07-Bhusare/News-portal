@@ -1038,7 +1038,7 @@ body.dark-theme .stat-icon-wrap {
 .uploader-preview-wrap img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;          /* the whole photo, as the website shows it */
 }
 
 .uploader-inputs-wrap {

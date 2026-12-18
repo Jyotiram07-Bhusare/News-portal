@@ -1071,15 +1071,24 @@ function updateArticleImgPreview(url) {
 }
 
 // Handle Image Upload via Drag/Drop or Input
+// A news photo keeps its own shape (the website shows it whole). A camera photo of many megabytes is only drawn smaller first - the whole
+// picture, nothing cut - so that readers get it quickly.
+const NEWS_IMAGE_MAX_SIDE = 2400;
+const NEWS_IMAGE_KEEP_BYTES = 1.5 * 1048576;
+
 async function handleArticleImageUpload(input) {
   if (!input.files || !input.files[0]) return;
   const file = input.files[0];
-  const formData = new FormData();
-  formData.append('file', file);
 
   showToast('फोटो अपलोड होत आहे...', 'info');
 
   try {
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const ready = /^(jpe?g|png|webp)$/.test(ext) ? await prepareAdImage(file, ext, NEWS_IMAGE_MAX_SIDE, NEWS_IMAGE_KEEP_BYTES) : null;
+    const formData = new FormData();
+    if (ready && ready.smaller) formData.append('file', ready.blob, `${file.name.replace(/\.[^.]*$/, '')}.jpg`);
+    else formData.append('file', file);
+
     const res = await apiFetch('/api/upload/image', {
       method: 'POST',
       body: formData
