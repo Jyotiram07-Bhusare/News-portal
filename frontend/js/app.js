@@ -648,36 +648,26 @@ function imgW(url, w) {
 
 // Small thumbnail (list rows, grids): fixed width, lazy loaded
 function thumbImg(url, alt, w) {
-  return `<img src="${imgW(url, w)}" alt="${altText(alt)}" ${LAZY_IMG} />`;
+  return `<img src="${imgW(url, w)}" alt="${altText(alt)}" ${LAZY_IMG}${shapeAttrs(url)} />`;
 }
 
-// PHOTOS ARE SHOWN WHOLE (a photo of any shape is never cut: the last block of css/responsive.css). Where a photo does not fill its box, a soft
-// blurred copy of it fills the rest; this notes which photo that is. A video's picture and a PDF front page fill their box, so they are left out.
-const WHOLE_PHOTO_BOXES = [
-  ".main-featured-media", ".single-post-media", ".popular-card-large:not(.video-card-large) .popular-card-media",
-  ".popular-sub-thumb:not(.video-sub-thumb)", ".secondary-post-item:not(.weekly-edition-item) .secondary-post-thumb", ".random-grid-thumb",
-  ".related-post-thumb", ".view-gallery-albums .gallery-card-media", ".gallery-photo:not(.gallery-video-item) .gallery-photo-media"
-].join(", ");
-
-function fillBehindPhoto(img) {
-  const box = img && img.tagName === "IMG" && img.closest(WHOLE_PHOTO_BOXES);
-  const src = box && (img.currentSrc || img.src);
-  if (!src) return;
-  box.style.setProperty("--photo", `url("${src.replace(/["\\]/g, "\\$&")}")`);
-  box.classList.add("photo-backdrop");
+// THE SHAPE OF A PHOTO: every photo is shown in its own shape (free size). The Admin Panel can give the photo of a news / blog a fixed shape,
+// 16:9 or 9:16: the photo itself is not changed - its frame takes that shape and shows the chosen part ("16x9:50:30" = 50% across, 30% down).
+function shapeAttrs(url) {
+  const story = url && articlesData.find((a) => a.image === url && a.image_shape);
+  const m = story && /^(16x9|9x16)(?::(\d{1,3}):(\d{1,3}))?$/.exec(story.image_shape);
+  return m ? ` data-shape="${m[1]}" style="object-position:${Math.min(100, m[2] ?? 50)}% ${Math.min(100, m[3] ?? 50)}%"` : "";
 }
-document.addEventListener("load", (e) => fillBehindPhoto(e.target), true);        // (a photo's "load" does not bubble: it is caught on the way down)
-document.querySelectorAll("img").forEach((img) => { if (img.complete && img.naturalWidth) fillBehindPhoto(img); });
 
 // (a headline with a " in it must not end the alt="..." attribute)
 const altText = (alt) => String(alt == null ? "" : alt).replace(/"/g, "&quot;");
 
 // Large image with srcset, so phones fetch ~480px and big screens the bigger file
 function fluidImg(url, alt, widths, sizes, attrs = LAZY_IMG) {
-  if (!/[?&]w=\d+/.test(url)) return `<img src="${url}" alt="${altText(alt)}" ${attrs} />`;
+  if (!/[?&]w=\d+/.test(url)) return `<img src="${url}" alt="${altText(alt)}" ${attrs}${shapeAttrs(url)} />`;
   const mid = widths[Math.floor(widths.length / 2)];
   const srcset = widths.map(w => `${imgW(url, w)} ${w}w`).join(", ");
-  return `<img src="${imgW(url, mid)}" srcset="${srcset}" sizes="${sizes}" alt="${altText(alt)}" ${attrs} />`;
+  return `<img src="${imgW(url, mid)}" srcset="${srcset}" sizes="${sizes}" alt="${altText(alt)}" ${attrs}${shapeAttrs(url)} />`;
 }
 
 // The large card (Popular, Videos, the slide-out menu, the Home news list): the photo on top and ALL the text BELOW

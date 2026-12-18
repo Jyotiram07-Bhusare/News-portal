@@ -96,6 +96,11 @@ PLACEMENT_ORDERS = {"is_popular": "popular_order", "is_random": "random_order"}
 ORDER_COLUMNS = {
     "articles": (("sort_order", "INT NULL"),),
 }
+# The shape the photo of a news / blog is SHOWN in, chosen in the Admin Panel ("फोटोचा आकार"): '' = free size (the photo's own shape), '16x9' or
+# '9x16', with the part that stays inside the frame ('16x9:50:30' = 50% across, 30% down). The photo itself is not changed.
+SHAPE_COLUMNS = {
+    "articles": (("image_shape", "VARCHAR(16) NOT NULL DEFAULT ''"),),
+}
 ORDER_GROUPS = {"rajkiy": ("rajkiy", "samajik"), "samajik": ("rajkiy", "samajik")}     # the two news sections are one list; every other section is its own
 # Sections numbered by their publication date, like the weekly issues: the story with the newest date ("प्रकाशन तारीख") is number 1 of its
 # list (the big story of its section), the one before it 2 ... Every save renumbers the list, so a new story lands in its place by itself.
@@ -341,6 +346,7 @@ _old_slug_state = {"ok": False, "checked": 0.0}
 _clicks_state = {"ok": False, "checked": 0.0}
 _published_state = {"ok": False, "checked": 0.0}
 _tags_state = {"ok": False, "checked": 0.0}
+_shape_state = {"ok": False, "checked": 0.0}
 
 
 def _has_columns(spec: Dict[str, Any], state: Dict[str, Any]) -> bool:
@@ -527,6 +533,25 @@ def ensure_published_column() -> bool:
             raise
     _published_state.update(ok=False, checked=0.0)
     return has_published()
+
+
+def has_shape() -> bool:
+    """True when `articles` has image_shape."""
+    return _has_columns(SHAPE_COLUMNS, _shape_state)
+
+
+def ensure_shape_column() -> bool:
+    """An older database gets articles.image_shape here (once, at start-up; every existing photo = '', free size). Returns whether the column is there."""
+    if has_shape():
+        return True
+    try:
+        with connection() as conn:
+            conn.cursor().execute("ALTER TABLE articles ADD COLUMN image_shape VARCHAR(16) NOT NULL DEFAULT ''")
+    except pymysql.err.OperationalError as e:
+        if not (e.args and e.args[0] == 1060):                  # 1060 = the column exists already (another process was first)
+            raise
+    _shape_state.update(ok=False, checked=0.0)
+    return has_shape()
 
 
 def has_tags() -> bool:
@@ -816,7 +841,7 @@ def create_article(data: Dict[str, Any]) -> int:
     english = ARTICLE_EN if has_english() else ()
     flags = _optional_flags()
     published = ("published_at",) if has_published() and data.get("published_at") else ()      # (an older story / a request with only a date: NULL)
-    tag_columns = ("tags", "tags_en") if has_tags() else ()
+    tag_columns = (*(("tags", "tags_en") if has_tags() else ()), *(("image_shape",) if has_shape() else ()))      # (plain text columns)
 
     with connection() as conn:
         cur = conn.cursor()
@@ -871,7 +896,7 @@ def update_article(article_id: int, data: Dict[str, Any]) -> bool:
     values: List[Any] = []
     for key in ("title", "category", "categoryLabel", "author", "date", "image", "excerpt", "content", "views",
                 *PLACEMENT_FIELDS, *_optional_flags(), *(("published_at",) if has_published() else ()),
-                *(("tags", "tags_en") if has_tags() else ()), *(ARTICLE_EN if has_english() else ())):
+                *(("tags", "tags_en") if has_tags() else ()), *(("image_shape",) if has_shape() else ()), *(ARTICLE_EN if has_english() else ())):
         if key in data:
             fields.append(f"`{key}` = %s")
             values.append(_flag(data[key]) if key in (*PLACEMENT_FIELDS, "is_latest", "is_review") else data[key])

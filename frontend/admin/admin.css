@@ -1131,16 +1131,15 @@ body.dark-theme .stat-icon-wrap {
 
 .preview-image-wrap {
   width: 100%;
-  max-height: 380px;
   border-radius: var(--radius-md);
   overflow: hidden;
   margin-bottom: 20px;
 }
 
 .preview-image-wrap img {
+  display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;                 /* the whole photo, as the website shows it */
 }
 
 .preview-content {
@@ -3194,5 +3193,101 @@ body.dark-theme .uploader-preview-wrap.is-empty {
   .tag-entry {
     min-height: 40px;
     font-size: 16px;                    /* 16 px: iPhones do not zoom into the box */
+  }
+}
+
+/* ---------- The news photo: its shape (free size / 16:9 / 9:16) and a preview that looks like the website ---------- */
+.shape-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.shape-label {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.shape-btn {
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.shape-btn.active {
+  border-color: #ea580c;
+  background: #ea580c;
+  color: #fff;
+}
+
+.shape-hint {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+#article-img-preview-wrap {
+  width: 240px;
+  height: auto;
+  min-height: 110px;
+  align-self: flex-start;
+  background: var(--bg-surface);
+}
+
+#article-img-preview-wrap.shape-9x16 {
+  width: 170px;
+}
+
+#article-img-preview-wrap img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+#article-img-preview-wrap img[hidden] {
+  display: none;
+}
+
+img[data-shape] {
+  object-fit: cover;
+}
+
+img[data-shape="16x9"] {
+  aspect-ratio: 16 / 9;
+}
+
+img[data-shape="9x16"] {
+  aspect-ratio: 9 / 16;
+}
+
+#article-img-preview-wrap img[data-shape] {
+  cursor: grab;
+  touch-action: none;           /* (a finger drags the photo, not the page) */
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.preview-image-wrap img[data-shape="9x16"] {
+  max-width: 320px;
+  margin: 0 auto;
+}
+
+@media (max-width: 768px) {
+  #article-img-preview-wrap {
+    width: 100%;
+    max-width: 320px;
+    align-self: center;
+  }
+
+  #article-img-preview-wrap.shape-9x16 {
+    max-width: 200px;
   }
 }

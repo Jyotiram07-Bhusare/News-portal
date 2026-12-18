@@ -1191,6 +1191,7 @@ def create_app():
         if database.ensure_published_column():   # ... and articles.published_at (the time shown as "Published on: ... IST"); a story that has only a date gets a time
             database.backfill_published()
         database.ensure_tag_columns()        # ... and articles.tags / tags_en (the topics of a news / blog)
+        database.ensure_shape_column()       # ... and articles.image_shape (free size / 16:9 / 9:16 for the photo)
         if database.ensure_slug_column():    # ... and articles.slug (the words of the address, /blog/<words>), filled in for the news that has none
             kept = database.ensure_old_slugs_column()    # ... and articles.old_slugs: long / Marathi-letter addresses made earlier get short ones,
             database.backfill_slugs()

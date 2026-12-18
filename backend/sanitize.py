@@ -141,6 +141,20 @@ def picture(value: Any, default: str = "", label: str = "The picture") -> str:
     raise ValidationError(f"{label} must be an uploaded picture or an https:// address.")
 
 
+_SHAPE = re.compile(r"(16x9|9x16)(?::(\d{1,3}):(\d{1,3}))?")
+
+
+def image_shape(value: Any) -> str:
+    """How a news photo is shown: '' (free size), '16x9' or '9x16', optionally with the part to keep in the frame ('9x16:50:30', per cent)."""
+    text = "" if value is None else str(value).strip()
+    if not text:
+        return ""
+    found = _SHAPE.fullmatch(text)
+    if not found or any(int(n) > 100 for n in found.groups()[1:] if n):
+        raise ValidationError("The photo shape must be free size, 16:9 or 9:16.")
+    return text
+
+
 _ANY_WEB_URL = re.compile(r"https?://[^\s\"'<>\\`]+")
 _VIDEO_ADDRESS = re.compile(r"(https?://[^\s\"'<>\\`]+)|(assets/videos/[\w][\w.\-]*)")
 
@@ -223,6 +237,8 @@ def article(data: Dict[str, Any], creating: bool) -> Dict[str, Any]:
             out[key] = tags(data.get(key))
     if "image" in data:
         out["image"] = picture(data.get("image"), label="The news picture")
+    if "image_shape" in data:
+        out["image_shape"] = image_shape(data.get("image_shape"))
     for key in FLAG_FIELDS:
         if key in data:
             out[key] = 1 if str(data.get(key)) in ("1", "true", "True", "on") else 0

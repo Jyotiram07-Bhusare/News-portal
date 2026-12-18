@@ -676,6 +676,14 @@
           <!-- Image Upload & URL Selection -->
           <div class="form-group">
             <label>बातमीचा फोटो (Image) <span class="req">*</span></label>
+            <div class="shape-picker">
+              <span class="shape-label">फोटोचा आकार:</span>
+              <button type="button" class="shape-btn active" data-shape="" aria-pressed="true" onclick="setImageShape('')">Free size</button>
+              <button type="button" class="shape-btn" data-shape="16x9" aria-pressed="false" onclick="setImageShape('16x9')">16:9 आडवा</button>
+              <button type="button" class="shape-btn" data-shape="9x16" aria-pressed="false" onclick="setImageShape('9x16')">9:16 उभा</button>
+              <input type="hidden" id="form-article-image-shape">
+            </div>
+            <p class="shape-hint" id="article-shape-hint" hidden>कोणता भाग दिसावा ते ठरवण्यासाठी खालचा फोटो ओढा (drag).</p>
             <div class="image-uploader-box">
               <div class="uploader-preview-wrap is-empty" id="article-img-preview-wrap">
                 <img id="article-img-preview" alt="Preview" hidden>

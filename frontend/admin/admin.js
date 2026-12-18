@@ -994,6 +994,7 @@ function openNewArticleModal() {
   syncPlacementOrderFields();
   document.getElementById('form-article-image').value = '';                 // (no photo is suggested: the editor chooses one)
   updateArticleImgPreview('');
+  showImageShape('');
   document.getElementById('form-article-excerpt').value = '';
   document.getElementById('form-article-content').value = '';
   document.getElementById('form-article-tags').value = '';
@@ -1039,6 +1040,7 @@ function openEditArticleModal(articleId) {
   syncPlacementOrderFields();
   document.getElementById('form-article-image').value = a.image || '';
   updateArticleImgPreview(a.image);
+  showImageShape(a.image_shape);
   document.getElementById('form-article-excerpt').value = a.excerpt || '';
   // (the writing boxes show the formatting; a text that is not changed is saved back exactly as it was - admin-editor.js)
   document.getElementById('form-article-content').value = a.content || '';
@@ -1070,6 +1072,62 @@ function updateArticleImgPreview(url) {
   }
 }
 
+// THE SHAPE OF THE NEWS PHOTO: free size (its own shape), 16:9 or 9:16. The photo is not changed: the website frames it, and the part inside the
+// frame is chosen by dragging the preview. Kept in #form-article-image-shape as '' or '16x9:50:50' (per cent across and down).
+function parseShape(value) {
+  const m = /^(16x9|9x16)(?::(\d{1,3}):(\d{1,3}))?$/.exec(value || '');
+  return m ? { shape: m[1], x: Math.min(100, Number(m[2] ?? 50)), y: Math.min(100, Number(m[3] ?? 50)) } : { shape: '', x: 50, y: 50 };
+}
+
+// Gives an <img> the frame of a saved shape ('' = its own shape again)
+function frameImage(img, value) {
+  const { shape, x, y } = parseShape(value);
+  if (shape) img.dataset.shape = shape;
+  else delete img.dataset.shape;
+  img.style.objectPosition = shape ? `${x}% ${y}%` : '';
+}
+
+function showImageShape(value) {
+  const { shape, x, y } = parseShape(value);
+  const saved = shape ? `${shape}:${x}:${y}` : '';
+  document.getElementById('form-article-image-shape').value = saved;
+  document.querySelectorAll('.shape-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.shape === shape);
+    b.setAttribute('aria-pressed', String(b.dataset.shape === shape));
+  });
+  document.getElementById('article-shape-hint').hidden = !shape;
+  document.getElementById('article-img-preview-wrap').classList.toggle('shape-9x16', shape === '9x16');
+  frameImage(document.getElementById('article-img-preview'), saved);
+}
+
+// a button was pressed: the frame starts at the middle of the photo
+function setImageShape(shape) {
+  if (parseShape(document.getElementById('form-article-image-shape').value).shape !== shape) showImageShape(shape);
+}
+
+// dragging the framed preview moves the part that is shown
+function initShapeDrag() {
+  const img = document.getElementById('article-img-preview');
+  if (!img) return;
+  let from = null;
+  img.addEventListener('pointerdown', (e) => {
+    const now = parseShape(document.getElementById('form-article-image-shape').value);
+    if (!now.shape || !img.naturalWidth) return;
+    e.preventDefault();
+    img.setPointerCapture(e.pointerId);
+    const box = img.getBoundingClientRect();
+    const scale = Math.max(box.width / img.naturalWidth, box.height / img.naturalHeight);
+    from = { ...now, px: e.clientX, py: e.clientY, spareX: img.naturalWidth * scale - box.width, spareY: img.naturalHeight * scale - box.height };
+  });
+  img.addEventListener('pointermove', (e) => {
+    if (!from) return;
+    const move = (start, pixels, spare) => (spare > 1 ? Math.round(Math.min(100, Math.max(0, start - (pixels / spare) * 100))) : start);
+    showImageShape(`${from.shape}:${move(from.x, e.clientX - from.px, from.spareX)}:${move(from.y, e.clientY - from.py, from.spareY)}`);
+  });
+  ['pointerup', 'pointercancel'].forEach((type) => img.addEventListener(type, () => { from = null; }));
+}
+document.addEventListener('DOMContentLoaded', initShapeDrag);
+
 // Handle Image Upload via Drag/Drop or Input
 // A news photo keeps its own shape (the website shows it whole). A camera photo of many megabytes is only drawn smaller first - the whole
 // picture, nothing cut - so that readers get it quickly.
@@ -1097,6 +1155,7 @@ async function handleArticleImageUpload(input) {
     if (data.success) {
       document.getElementById('form-article-image').value = data.url;
       updateArticleImgPreview(data.url);
+      showImageShape(parseShape(document.getElementById('form-article-image-shape').value).shape);
       showToast('फोटो यशस्वीरीत्या अपलोड झाला!', 'success');
     } else {
       showToast(data.error || 'अपलोड अयशस्वी.', 'error');
@@ -1190,6 +1249,7 @@ async function handleArticleFormSubmit(e) {
     ...(published_at ? { published_at } : {}),                  // (the date text of the lists is made from it by the backend)
     views,
     image,
+    image_shape: document.getElementById('form-article-image-shape').value,
     excerpt,
     content,
     title_en,
@@ -1282,6 +1342,7 @@ function openPreviewArticle(articleId) {
   
   const img = document.getElementById('prev-img');
   img.src = formatAssetUrl(a.image);
+  frameImage(img, a.image_shape);
   
   document.getElementById('prev-content').innerHTML = (safeHtml(a.content) || `<p>${safeHtml(a.excerpt)}</p>`) + tagListHTML(a.tags);
   document.getElementById('preview-modal').classList.add('open');
@@ -1306,6 +1367,7 @@ function previewArticleBeforeSubmit() {
   img.hidden = !image;
   if (image) img.src = formatAssetUrl(image);
   else img.removeAttribute('src');
+  frameImage(img, document.getElementById('form-article-image-shape').value);
 
   document.getElementById('prev-content').innerHTML = safeHtml(content) + tagListHTML(document.getElementById('form-article-tags').value);
   document.getElementById('preview-modal').classList.add('open');
