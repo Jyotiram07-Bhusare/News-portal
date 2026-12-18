@@ -2056,34 +2056,11 @@ button:focus-visible,
 }
 
 /* ==========================================================================
-   PHOTOS ARE SHOWN WHOLE - a photo of any shape fills the width of its place and is as tall as its own shape makes it:
-   nothing is cut, and there is nothing at its sides (no blur, no bars). This is "free size".
-   The Admin Panel can give the photo of a news / blog a fixed shape instead: 16:9 or 9:16 (data-shape on the <img>, see app.js).
-   Videos' pictures and the front pages of the weekly PDFs are not changed.
+   PHOTOS FILL THEIR CARD - nothing is left at a photo's sides. The cards and the layout are the usual ones. A photo of another
+   shape than its card is trimmed, more at the bottom than at the top, so that faces stay in view.
+   The story's own page shows the whole photo, or the shape chosen in the Admin Panel (data-shape on the <img>, see app.js).
    ========================================================================== */
-.main-featured-media,
-.view-home .main-featured-media,
-.single-post-media,
-.popular-card-large:not(.video-card-large) .popular-card-media,
-.popular-sub-thumb:not(.video-sub-thumb),
-.secondary-post-item:not(.weekly-edition-item) .secondary-post-thumb,
-.random-grid-thumb,
-.related-post-thumb,
-.view-gallery-albums .gallery-card-media,
-.gallery-photo:not(.gallery-video-item) .gallery-photo-media {
-  height: auto;
-  min-height: 0;
-  max-height: none;
-  aspect-ratio: auto;
-}
-
-.popular-sub-thumb:not(.video-sub-thumb),
-.secondary-post-item:not(.weekly-edition-item) .secondary-post-thumb {
-  align-self: flex-start;              /* as tall as the photo, not as tall as the text beside it */
-}
-
 .main-featured-media img,
-.single-post-media img,
 .popular-card-large:not(.video-card-large) .popular-card-media img,
 .popular-sub-thumb:not(.video-sub-thumb) img,
 .secondary-post-item:not(.weekly-edition-item) .secondary-post-thumb img,
@@ -2091,48 +2068,39 @@ button:focus-visible,
 .related-post-thumb img,
 .view-gallery-albums .gallery-card-media img,
 .gallery-photo:not(.gallery-video-item) .gallery-photo-media img {
+  object-position: center 25%;
+}
+
+.weekly-mini-cover img {
+  object-position: top;                /* a front page keeps its name at the top */
+}
+
+.single-post-media {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto;
+}
+
+.single-post-media img {
   position: static;
   display: block;
   width: 100%;
   height: auto;
   max-height: none;
-  aspect-ratio: auto 16 / 10;          /* the photo's own shape once it has loaded; 16:10 only keeps its place until then */
+  aspect-ratio: auto 16 / 10;          /* the photo's own shape once it has loaded */
 }
 
-.weekly-mini-cover img {
-  object-fit: contain;
-}
-
-.gallery-card-media .gallery-card-empty,
-.gallery-photo-media .gallery-card-empty {
-  position: static;
-  aspect-ratio: 3 / 2;                 /* (no photo: the empty place keeps a size) */
-}
-
-/* the fixed shapes: the frame takes the shape, the photo fills it (the part to show is the object-position set by app.js) */
-img[data-shape] {
-  height: auto !important;
+.single-post-media img[data-shape] {
   object-fit: cover !important;
 }
 
-img[data-shape="16x9"] {
-  aspect-ratio: 16 / 9 !important;
+.single-post-media img[data-shape="16x9"] {
+  aspect-ratio: 16 / 9;
 }
 
-img[data-shape="9x16"] {
-  aspect-ratio: 9 / 16 !important;
-}
-
-/* no zoom under the mouse: it would cut the edges */
-.main-featured-media:hover img,
-.popular-card-large:not(.video-card-large):hover .popular-card-media img,
-.popular-sub-item:hover .popular-sub-thumb:not(.video-sub-thumb) img,
-.secondary-post-item:not(.weekly-edition-item):hover .secondary-post-thumb img,
-.random-grid-item:hover .random-grid-thumb img,
-.related-post-card:hover .related-post-thumb img,
-.view-gallery-albums .gallery-card:hover .gallery-card-media img,
-.gallery-photo:not(.gallery-video-item) .gallery-photo-media:hover img {
-  transform: none;
+.single-post-media img[data-shape="9x16"] {
+  aspect-ratio: 9 / 16;
 }
 
 @media (max-width: 600px) {
